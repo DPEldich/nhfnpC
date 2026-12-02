@@ -1,0 +1,6 @@
+.DS_Store
+Users:.fileloc
+.agents/
+uploads/products/*
+uploads/posts/*
+!uploads/.htaccess

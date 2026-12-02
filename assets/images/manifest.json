@@ -1,0 +1,288 @@
+{
+  "products": {
+    "cpu-intel-core-i5-14400f.png": {
+      "path": "assets/images/products/cpu-intel-core-i5-14400f.png",
+      "format": "PNG",
+      "bytes": 318725,
+      "source": "https://product.hstatic.net/200000722513/product/n22561-001-i5f-_univ_2e1135c9919d46ce97e95d2e19cb74f3.png",
+      "skus": [
+        "CPU-I5-14400F-TRAY",
+        "CPU-I5-14400F-BOX"
+      ]
+    },
+    "cpu-amd-ryzen-7-7800x3d.png": {
+      "path": "assets/images/products/cpu-amd-ryzen-7-7800x3d.png",
+      "format": "PNG",
+      "bytes": 124137,
+      "source": "https://product.hstatic.net/200000722513/product/ryzen-7-7800x3d-600x600_30d6f05d43524a6c950830a366e4f4eb_2fb2daf9ef7d4faf92f0b1ed1612b1a0.png",
+      "skus": [
+        "CPU-R7-7800X3D-BOX"
+      ]
+    },
+    "mainboard-asus-prime-b760m-a-d4.png": {
+      "path": "assets/images/products/mainboard-asus-prime-b760m-a-d4.png",
+      "format": "PNG",
+      "bytes": 720972,
+      "source": "https://product.hstatic.net/200000722513/product/w800__1__ec2c156923e2400abeb67dccc0c5e44e.png",
+      "skus": [
+        "MAIN-B760M-D4"
+      ]
+    },
+    "mainboard-msi-pro-b650-s-wifi.webp": {
+      "path": "assets/images/products/mainboard-msi-pro-b650-s-wifi.webp",
+      "format": "WEBP",
+      "bytes": 85642,
+      "source": "https://storage-asset.msi.com/global/picture/product/product_1689239681a35f351c118a7f7d4ee403ac83972d05.webp",
+      "skus": [
+        "MAIN-B650-ATX"
+      ]
+    },
+    "ram-kingston-fury-16gb-ddr4.jpg": {
+      "path": "assets/images/products/ram-kingston-fury-16gb-ddr4.jpg",
+      "format": "JPEG",
+      "bytes": 41149,
+      "source": "https://product.hstatic.net/200000722513/product/kingston_fury_beast_rgb_16gb__1x16gb__bus_5600_ddr5__kf560c36bbe2a_-_1_cb2f5ba70d8746d39b3ced39a6cb1933.jpg",
+      "skus": [
+        "RAM-KF-16G-D4"
+      ]
+    },
+    "ram-corsair-vengeance-32gb-ddr5.png": {
+      "path": "assets/images/products/ram-corsair-vengeance-32gb-ddr5.png",
+      "format": "PNG",
+      "bytes": 256519,
+      "source": "https://product.hstatic.net/200000722513/product/gearvn-corsair-vengeance-rgb-ddr-5600-ddr5-6_e6d7b18ac5ef482c9459e38f10add37f.png",
+      "skus": [
+        "RAM-CV-32G-D5"
+      ]
+    },
+    "vga-msi-rtx-5060-ti-8gb-shadow.png": {
+      "path": "assets/images/products/vga-msi-rtx-5060-ti-8gb-shadow.png",
+      "format": "PNG",
+      "bytes": 430665,
+      "source": "https://product.hstatic.net/200000722513/product/1024__15__b75c9235196f49f3b05ec0d7bebebafc.png",
+      "skus": [
+        "VGA-5060TI-8G"
+      ]
+    },
+    "vga-asus-rog-rtx-5080-16gb.png": {
+      "path": "assets/images/products/vga-asus-rog-rtx-5080-16gb.png",
+      "format": "PNG",
+      "bytes": 695125,
+      "source": "https://product.hstatic.net/200000722513/product/rog-astral-rtx5080-o16g-gaming_box_with_card_5dbcb609fcd14def847b99678ff7ed48.png",
+      "skus": [
+        "VGA-5080-16G"
+      ]
+    },
+    "ssd-samsung-990-pro-nvme.png": {
+      "path": "assets/images/products/ssd-samsung-990-pro-nvme.png",
+      "format": "PNG",
+      "bytes": 123312,
+      "source": "https://product.hstatic.net/200000722513/product/-am_001_front_black-gallery-1600x1200_d5430da92de74a7c9d7b35a7ae9b3587_b2e724a266834268bead0b9ab068d99c.png",
+      "skus": [
+        "SSD-990PRO-500G",
+        "SSD-990PRO-1TB"
+      ]
+    },
+    "psu-corsair-cx650-650w.png": {
+      "path": "assets/images/products/psu-corsair-cx650-650w.png",
+      "format": "PNG",
+      "bytes": 95746,
+      "source": "https://product.hstatic.net/200000722513/product/gearvn-nguon-may-tinh-corsair-cx650-80-plus-bronze-650w-1_5e2807b23e75486f9e93efc31604dcbc.png",
+      "skus": [
+        "PSU-CX650"
+      ]
+    },
+    "psu-msi-mag-a850gl-850w.png": {
+      "path": "assets/images/products/psu-msi-mag-a850gl-850w.png",
+      "format": "PNG",
+      "bytes": 553396,
+      "source": "https://product.hstatic.net/200000722513/product/1024_0920b4ad0bce4347aec42163de5ee9d6.png",
+      "skus": [
+        "PSU-A850GL"
+      ]
+    },
+    "case-deepcool-ch370-matx-black.webp": {
+      "path": "assets/images/products/case-deepcool-ch370-matx-black.webp",
+      "format": "WEBP",
+      "bytes": 47568,
+      "source": "https://cdn.deepcool.com/public/ProductFile/DEEPCOOL/Cases/CH370/Gallery/800X800/02.jpg",
+      "skus": [
+        "CASE-CH370-BLK"
+      ]
+    },
+    "case-deepcool-ch370-matx-white.webp": {
+      "path": "assets/images/products/case-deepcool-ch370-matx-white.webp",
+      "format": "WEBP",
+      "bytes": 57182,
+      "source": "https://cdn.deepcool.com/public/ProductFile/DEEPCOOL/Cases/CH370_WH/Gallery/800X800/01.jpg",
+      "skus": [
+        "CASE-CH370-WHT"
+      ]
+    },
+    "case-msi-mpg-velox-100p.png": {
+      "path": "assets/images/products/case-msi-mpg-velox-100p.png",
+      "format": "PNG",
+      "bytes": 390844,
+      "source": "https://storage-asset.msi.com/global/picture/image/feature/PC-Case/MPG-VELOX-100P-AIRFLOW/1.png",
+      "skus": [
+        "CASE-VELOX-BLK"
+      ]
+    },
+    "cooler-deepcool-ak400-digital.png": {
+      "path": "assets/images/products/cooler-deepcool-ak400-digital.png",
+      "format": "PNG",
+      "bytes": 180152,
+      "source": "https://product.hstatic.net/200000722513/product/tan-nhiet-khi-deepcool-ak400-digital-r-ak400-bkadmn-g-1_f80e20c37e0e4909b02a854a00cc04dc.png",
+      "skus": [
+        "COOLER-AK400-BLK"
+      ]
+    },
+    "cooler-deepcool-assassin-iv.webp": {
+      "path": "assets/images/products/cooler-deepcool-assassin-iv.webp",
+      "format": "WEBP",
+      "bytes": 66652,
+      "source": "https://cdn.deepcool.com/public/ProductFile/DEEPCOOL/Cooling/CPUAirCoolers/ASSASSIN_IV/Gallery/800X800/01.jpg",
+      "skus": [
+        "COOLER-ASSASSIN4"
+      ]
+    },
+    "man-hinh-gigabyte-gs25f2-200hz.jpg": {
+      "path": "assets/images/products/man-hinh-gigabyte-gs25f2-200hz.jpg",
+      "format": "JPEG",
+      "bytes": 130398,
+      "source": "https://product.hstatic.net/200000722513/product/giga_gs27fa_gearvn_0adabc0d220849fb9373808fdfe829ee.jpg",
+      "skus": [
+        "MON-GS25F2"
+      ]
+    },
+    "ban-phim-co-dareu-ek104-black.png": {
+      "path": "assets/images/products/ban-phim-co-dareu-ek104-black.png",
+      "format": "PNG",
+      "bytes": 246598,
+      "source": "https://product.hstatic.net/200000722513/product/1_63d1f288ba0b4b70bf3a24101b14f0a3.png",
+      "skus": [
+        "KB-EK104-RED"
+      ]
+    },
+    "ban-phim-co-dareu-ek104-white.png": {
+      "path": "assets/images/products/ban-phim-co-dareu-ek104-white.png",
+      "format": "PNG",
+      "bytes": 300061,
+      "source": "https://product.hstatic.net/200000722513/product/haze_blue__7__e960d40429ad439d84_ec61afe82f0a4add830e2823b8f914b1.png",
+      "skus": [
+        "KB-EK104-BRN"
+      ]
+    },
+    "chuot-logitech-g304-lightspeed-black.png": {
+      "path": "assets/images/products/chuot-logitech-g304-lightspeed-black.png",
+      "format": "PNG",
+      "bytes": 149536,
+      "source": "https://product.hstatic.net/200000722513/product/gvn_log_g304_3df28cd60a48412b8fb1d2ff762dc6a9_1f12340f2e6b4b8892163de0a06676f2.png",
+      "skus": [
+        "MS-G304-BLK"
+      ]
+    },
+    "chuot-logitech-g304-lightspeed-white.jpg": {
+      "path": "assets/images/products/chuot-logitech-g304-lightspeed-white.jpg",
+      "format": "JPEG",
+      "bytes": 10233,
+      "source": "https://product.hstatic.net/200000722513/product/h-g304-lightspeed-wireless-white-1000_e28318985b5049099c4e8381695e810f_782b9a4494994a2ea98cf9e699e35200.jpg",
+      "skus": [
+        "MS-G304-WHT"
+      ]
+    },
+    "lot-chuot-gaming-xxl-900x400.png": {
+      "path": "assets/images/products/lot-chuot-gaming-xxl-900x400.png",
+      "format": "PNG",
+      "bytes": 712028,
+      "source": "https://product.hstatic.net/200000722513/product/51534_dareu_esp119_orange__6__891bec88de12467c8069f23ae503f0fd.png",
+      "skus": [
+        "ACC-PAD-XXL-BLK"
+      ]
+    },
+    "pc-gaming-i5-14400f-rtx-5060ti.png": {
+      "path": "assets/images/products/pc-gaming-i5-14400f-rtx-5060ti.png",
+      "format": "PNG",
+      "bytes": 730815,
+      "source": "https://product.hstatic.net/200000722513/product/pc_gvn_-_4060__case_corsair_-_black__-_3_e8a080cb63ba4fe69cf823ff78bbdcea.png",
+      "skus": [
+        "PC-NCPC-14400F-16G",
+        "PC-NCPC-14400F-32G"
+      ]
+    }
+  },
+  "extra": {
+    "pc-gaming-msi-dragon.png": {
+      "path": "assets/images/extra/pc-gaming-msi-dragon.png",
+      "format": "PNG",
+      "bytes": 593012,
+      "source": "https://product.hstatic.net/200000722513/product/pc_case_msi_-_70_2badae43da0f4ae1a78912775a58a5e4.png"
+    },
+    "pc-gaming-asus-btf.png": {
+      "path": "assets/images/extra/pc-gaming-asus-btf.png",
+      "format": "PNG",
+      "bytes": 753029,
+      "source": "https://product.hstatic.net/200000722513/product/asus_ai_5_974ac8eeddf24f0995e364c0fc245af1.png"
+    },
+    "pc-gaming-xigmatek.png": {
+      "path": "assets/images/extra/pc-gaming-xigmatek.png",
+      "format": "PNG",
+      "bytes": 646686,
+      "source": "https://product.hstatic.net/200000722513/product/pc_case_xigmatek_-_26_82498939d3bc46308cf3b15fd293d616.png"
+    },
+    "ram-corsair-ddr5-white.png": {
+      "path": "assets/images/extra/ram-corsair-ddr5-white.png",
+      "format": "PNG",
+      "bytes": 251404,
+      "source": "https://product.hstatic.net/200000722513/product/32657-ram-ddr5-corsair-32gb-2x16_b2bb353c8b7b4c3a8b5e99a362f85e1a.png"
+    },
+    "monitor-aorus-oled.jpg": {
+      "path": "assets/images/extra/monitor-aorus-oled.jpg",
+      "format": "JPEG",
+      "bytes": 92400,
+      "source": "https://product.hstatic.net/200000722513/product/man_hinh_aorus_fo27q3_gearvn_1e2ae08bd07d42d999a48d1a7cbcaf95.jpg"
+    },
+    "monitor-gigabyte-gs27fa.jpg": {
+      "path": "assets/images/extra/monitor-gigabyte-gs27fa.jpg",
+      "format": "JPEG",
+      "bytes": 130398,
+      "source": "https://product.hstatic.net/200000722513/product/giga_gs27fa_gearvn_0adabc0d220849fb9373808fdfe829ee.jpg"
+    },
+    "mouse-logitech-superlight2.png": {
+      "path": "assets/images/extra/mouse-logitech-superlight2.png",
+      "format": "PNG",
+      "bytes": 223821,
+      "source": "https://product.hstatic.net/200000722513/product/pro-x-superlight-2-dex-black-gal_8e2163b06e86419eb2f99ecb7dccda8f.png"
+    },
+    "mouse-razer-basilisk.jpg": {
+      "path": "assets/images/extra/mouse-razer-basilisk.jpg",
+      "format": "JPEG",
+      "bytes": 50612,
+      "source": "https://product.hstatic.net/200000722513/product/-razer-basilisk-v3-pro-35k-phantom-green-edition-rz01-05240300-r3a1-01_419134bc4045468b90390459f9b920e5.jpg"
+    },
+    "mousepad-akko-xxl.png": {
+      "path": "assets/images/extra/mousepad-akko-xxl.png",
+      "format": "PNG",
+      "bytes": 271422,
+      "source": "https://product.hstatic.net/200000722513/product/pad-chuot-akko-dracula-castle-xx_51590e5c00694a9e81e59c5947203541.png"
+    },
+    "cooler-aio-deepcool-black.png": {
+      "path": "assets/images/extra/cooler-aio-deepcool-black.png",
+      "format": "PNG",
+      "bytes": 366907,
+      "source": "https://product.hstatic.net/200000722513/product/01_5d10ad23998a427f8dfffd9497273b06_f185162f5fd849989c5f479b44ab7ed5.png"
+    },
+    "cooler-aio-deepcool-white.png": {
+      "path": "assets/images/extra/cooler-aio-deepcool-white.png",
+      "format": "PNG",
+      "bytes": 348723,
+      "source": "https://product.hstatic.net/200000722513/product/01_fc8b750ac1ba432c837c8d5b1064e951_2f20388674a54f05a6824e98e7f7d3e5.png"
+    },
+    "vga-asus-prime-rtx5080.png": {
+      "path": "assets/images/extra/vga-asus-prime-rtx5080.png",
+      "format": "PNG",
+      "bytes": 648527,
+      "source": "https://product.hstatic.net/200000722513/product/prime-rtx5080-16g_box-with-card_nv_059ee4f3ed794e03a0bf35456ea2f681.png"
+    }
+  }
+}
