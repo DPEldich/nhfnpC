@@ -1,0 +1,11 @@
+@media print {
+  @page { margin: 15mm; }
+  html[data-bs-theme], body { background: white !important; color: black !important; }
+  header.site-header, footer, .chat-widget, .toast-container, .offcanvas, .modal, .skip-link,
+  .promo-bar, .curtain-shade, .no-print, .invoice-actions { display: none !important; }
+  main, .invoice, .table-responsive { width: 100%; max-width: none; overflow: visible; box-shadow: none; }
+  .invoice, .invoice table { color: black; background: white; font-variant-numeric: tabular-nums; }
+  thead { display: table-header-group; }
+  tr, .invoice-total { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
+}

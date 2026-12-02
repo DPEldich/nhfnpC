@@ -1,0 +1,72 @@
+<?php
+use App\Core\View;
+$path = 'product.php?' . http_build_query(['slug' => $product['slug'], 'sku' => $selected['sku']]);
+?>
+<nav class="detail-bar" aria-label="Nội dung sản phẩm"><div class="shell">
+    <a href="<?= e(url('catalog.php?category=' . $category['slug'])) ?>">‹ <?= e($category['name']) ?></a>
+    <div><?php foreach (['overview' => 'Tổng quan', 'specs' => 'Thông số', 'reviews' => 'Đánh giá', 'questions' => 'Hỏi đáp'] as $anchor => $label): ?>
+        <a data-section="<?= e($anchor) ?>" href="<?= e(url($path . '#' . $anchor)) ?>"><?= e($label) ?></a>
+    <?php endforeach; ?></div>
+</div></nav>
+<div class="shell detail-page">
+    <nav class="shop-crumb" aria-label="Đường dẫn"><a href="<?= e(url('index.php')) ?>">Cửa hàng</a><span>›</span>
+        <a href="<?= e(url('catalog.php')) ?>">Danh mục</a><span>›</span><?= e($category['name']) ?></nav>
+    <?php if ($error): ?><p class="alert alert-danger" role="alert"><?= e($error) ?></p><?php endif; ?>
+    <section class="detail-hero" id="overview">
+        <div class="gallery">
+            <div class="gallery-main"><img id="gallery-photo" src="<?= e(asset($selected['image_url'])) ?>" alt="<?= e($product['name'] . ' — ' . $selected['variant_name']) ?>"></div>
+            <?php if (count($product['images']) > 1): ?><div class="gallery-strip" aria-label="Ảnh sản phẩm">
+                <?php foreach ($product['images'] as $i => $photo): ?>
+                    <button type="button" data-photo="<?= e(asset($photo['image_url'])) ?>" data-owner="<?= e($photo['variant_id']) ?>"
+                            aria-pressed="<?= e($photo['image_url'] === $selected['image_url'] ? 'true' : 'false') ?>" aria-label="Xem ảnh <?= e($i + 1) ?>">
+                        <img src="<?= e(asset($photo['image_url'])) ?>" alt="">
+                    </button>
+                <?php endforeach; ?>
+            </div><?php endif; ?>
+        </div>
+        <div class="configuration">
+            <p class="eyebrow detail-brand"><?= e($product['brand']) ?></p>
+            <h1><?= e($product['name']) ?></h1><p class="detail-intro"><?= e($product['short_description']) ?></p>
+            <div class="sku-summary" aria-live="polite">
+                <?php foreach ($options as $option): ?><div data-panel="<?= e($option['sku']) ?>" <?= $option['id'] === $selected['id'] ? '' : 'hidden' ?>>
+                    <p class="detail-price price"><?= e(format_vnd($option['sale_price'] ?? $option['price'])) ?>
+                        <?php if ($option['sale_price'] !== null): ?><del><?= e(format_vnd($option['price'])) ?></del><?php endif; ?></p>
+                    <p class="sku-meta"><span class="stock <?= $option['available'] ? 'in-stock' : '' ?>"><?= e($option['available'] ? 'Còn ' . $option['available'] . ($option['components'] ? ' bộ có thể ráp' : ' sản phẩm') : 'Hết hàng') ?></span>
+                        <span>SKU <?= e($option['sku']) ?></span></p>
+                </div><?php endforeach; ?>
+            </div>
+            <h2 class="option-title">Chọn phiên bản</h2>
+            <div class="sku-options">
+                <?php foreach ($options as $option): ?>
+                    <a class="apple-option-card sku-option" data-sku="<?= e($option['sku']) ?>" data-id="<?= e($option['id']) ?>"
+                       data-available="<?= e($option['available']) ?>" data-image="<?= e(asset($option['image_url'])) ?>" data-alt="<?= e($product['name'] . ' — ' . $option['variant_name']) ?>"
+                       aria-current="<?= e($selected['id'] === $option['id'] ? 'true' : 'false') ?>"
+                       href="<?= e(url('product.php?' . http_build_query(['slug' => $product['slug'], 'sku' => $option['sku']]))) ?>">
+                        <span><?= e($option['variant_name']) ?></span><strong class="price"><?= e(format_vnd($option['sale_price'] ?? $option['price'])) ?></strong>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+            <form method="post" action="<?= e(url('cart.php')) ?>" class="mt-3">
+                <?= csrf_field() ?><input type="hidden" name="action" value="add">
+                <input type="hidden" id="bag-sku" name="sku" value="<?= e($selected['sku']) ?>">
+                <button class="btn-apple" id="bag-add" <?= $selected['available'] ? '' : 'disabled' ?>>Thêm vào giỏ hàng</button>
+            </form>
+        </div>
+    </section>
+    <section class="detail-section" id="specs"><h2>Thông số kỹ thuật</h2>
+        <?php foreach ($options as $option): ?><div data-panel="<?= e($option['sku']) ?>" <?= $option['id'] === $selected['id'] ? '' : 'hidden' ?>>
+            <?php if ($option['components']): ?><h3>Cấu hình <?= e($option['variant_name']) ?></h3>
+                <div class="table-responsive"><table class="table spec-table"><thead><tr><th>Linh kiện</th><th>Phiên bản</th><th>SL</th></tr></thead><tbody>
+                    <?php foreach ($option['components'] as $part): ?><tr><th scope="row"><?= e($part['name']) ?></th>
+                        <td><?= e($part['variant_name']) ?><small><?= e($part['sku']) ?></small></td><td><?= e($part['quantity']) ?></td></tr><?php endforeach; ?>
+                </tbody></table></div>
+            <?php endif; ?>
+            <dl class="tech-specs"><div><dt>Thương hiệu</dt><dd><?= e($product['brand']) ?></dd></div>
+                <?php foreach ($option['specs'] as $spec): ?><div><dt><?= e($spec['name']) ?></dt>
+                    <dd><?= e(trim(implode(' / ', $spec['values']) . ' ' . $spec['unit'])) ?></dd></div><?php endforeach; ?>
+                <div><dt>Bảo hành</dt><dd><?= e($product['warranty_months'] ? $product['warranty_months'] . ' tháng' : 'Theo từng linh kiện') ?></dd></div>
+            </dl>
+        </div><?php endforeach; ?>
+    </section>
+    <?php View::partial('product_feedback', compact('reviews', 'eligible', 'myReview', 'questions', 'names', 'path', 'customer')); ?>
+</div>

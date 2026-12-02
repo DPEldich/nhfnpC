@@ -32,7 +32,7 @@ final class Csrf
 
         $candidate = $provided
             ?? Request::header('X-CSRF-Token')
-            ?? (isset($_POST['_csrf_token']) ? (string) $_POST['_csrf_token'] : '');
+            ?? (is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '');
 
         return $candidate !== '' && hash_equals($sessionToken, $candidate);
     }

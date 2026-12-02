@@ -1,0 +1,18 @@
+<article class="claim-progress">
+    <h3><?= e($claim['claim_code']) ?></h3><p class="claim-state"><?= e($statuses[$claim['status']]) ?></p>
+    <ol class="claim-steps" aria-label="Sáu mốc bảo hành">
+        <?php foreach ($stages as $label => $states):
+            $active = in_array($claim['status'], $states, true);
+            $reached = array_intersect($states, array_column($events, 'new_status')); ?>
+            <li <?= $active ? 'aria-current="step"' : '' ?> class="<?= e($active || $reached ? 'reached' : '') ?>"><?= e($label) ?></li>
+        <?php endforeach; ?>
+    </ol>
+    <h4>Nhật ký xử lý</h4>
+    <ol class="claim-log">
+        <?php foreach ($events as $event): ?><li>
+            <time datetime="<?= e(str_replace(' ', 'T', $event['created_at'])) ?>"><?= e(date('H:i · d/m/Y', strtotime($event['created_at']))) ?></time>
+            <strong><?= e($statuses[$event['new_status']]) ?></strong>
+            <?php if ($authorized && $event['note']): ?><p><?= e($event['note']) ?></p><?php endif; ?>
+        </li><?php endforeach; ?>
+    </ol>
+</article>

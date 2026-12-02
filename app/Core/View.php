@@ -32,8 +32,12 @@ final class View
      */
     public static function partial(string $partial, array $data = []): void
     {
-        $path = self::resolvePath('partials/' . $partial);
-        echo self::capture($path, $data);
+        echo self::fragment($partial, $data);
+    }
+
+    public static function fragment(string $partial, array $data = []): string
+    {
+        return self::capture(self::resolvePath('partials/' . $partial), $data);
     }
 
     private static function resolvePath(string $relative): string

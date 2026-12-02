@@ -1,0 +1,29 @@
+<section class="shell purchase purchase-page invoice-page">
+<?php if (!$order): ?><h1>Không tìm thấy hóa đơn</h1><a href="<?= e(url($adminView ? 'admin/index.php' : 'account.php')) ?>"><?= $adminView ? 'Quay lại bảng điều khiển' : 'Xem lịch sử đơn hàng' ?></a>
+<?php else: ?>
+    <?php if (!$adminView): ?><div class="invoice-banner no-print"><span aria-hidden="true">✓</span><div><h2><?= e(['pending' => 'Đặt hàng thành công', 'cancelled' => 'Đơn hàng đã hủy'][$order['order_status']] ?? 'Đã ghi nhận đơn hàng') ?></h2>
+        <p>Hóa đơn đã được lưu trong lịch sử mua hàng của bạn.</p></div></div><?php endif; ?>
+    <article class="invoice"><div class="invoice-heading"><div><p class="eyebrow">nhfnpC</p><h1>Hóa đơn bán hàng</h1></div>
+        <div><strong><?= e($order['order_code']) ?></strong><?php if ($order['order_status'] === 'cancelled'): ?><small>Đã hủy</small><?php endif; ?><small><?= e(date('d/m/Y · H:i', strtotime($order['created_at']))) ?></small></div></div>
+        <div class="invoice-parties"><div><h3>Người nhận</h3><strong><?= e($order['customer_name']) ?></strong><br><?= e($order['customer_phone']) ?><br><?= e($order['shipping_address']) ?></div>
+            <div><h3>Thanh toán</h3><?= e($payments[$order['payment_method']] ?? $order['payment_method']) ?><br>
+                <?= e(['paid' => 'Đã thanh toán','unpaid' => 'Chưa thanh toán','refunded' => 'Đã hoàn tiền'][$order['payment_status']]) ?></div></div>
+        <div class="table-responsive"><table class="table order-table"><thead><tr><th>Sản phẩm</th><th>SL</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead><tbody>
+            <?php foreach ($order['items'] as $item): ?><tr><th><?= e($item['product_name_snapshot']) ?><small><?= e($item['sku_snapshot']) ?></small></th>
+                <td><?= e($item['quantity']) ?></td><td><?= e(format_vnd($item['unit_price'])) ?></td><td><?= e(format_vnd($item['line_total'])) ?></td></tr><?php endforeach; ?>
+        </tbody></table></div>
+        <?php foreach ($order['items'] as $item): if (!$item['components']) continue; ?>
+            <h3>Cấu hình &amp; bảo hành · <?= e($item['sku_snapshot']) ?></h3>
+            <div class="table-responsive"><table class="table order-table component-table"><thead><tr><th>Linh kiện</th><th>SKU</th><th>SL</th><th>Hạn bảo hành</th></tr></thead><tbody>
+                <?php foreach ($item['components'] as $part): ?><tr><td><?= e($part['component_name_snapshot']) ?></td><td><?= e($part['sku_snapshot']) ?></td><td><?= e($part['quantity']) ?></td>
+                    <td><?= e(!empty($part['warranty_end_date']) ? date('d/m/Y', strtotime($part['warranty_end_date'])) : $part['warranty_months'] . ' tháng từ ngày bàn giao') ?></td></tr><?php endforeach; ?>
+            </tbody></table></div>
+        <?php endforeach; ?>
+        <dl class="order-totals invoice-total"><div><dt>Tạm tính</dt><dd><?= e(format_vnd($order['subtotal'])) ?></dd></div>
+            <div><dt>Giảm giá</dt><dd>−<?= e(format_vnd($order['discount_amount'])) ?></dd></div>
+            <div><dt>Phí giao hàng</dt><dd><?= e(format_vnd($order['shipping_fee'])) ?></dd></div>
+            <div class="grand-total"><dt>Tổng cộng</dt><dd><?= e(format_vnd($order['total_amount'])) ?></dd></div></dl>
+    </article>
+    <div class="invoice-actions"><button class="btn-apple" id="print-invoice">In hóa đơn</button>
+        <a class="secondary-action" href="<?= e(url($adminView ? 'admin/index.php' : 'account.php')) ?>"><?= $adminView ? 'Quay lại bảng điều khiển' : 'Xem lịch sử đơn hàng' ?></a></div>
+<?php endif; ?></section>
