@@ -13,11 +13,7 @@ final class WorkspaceController
     {
         $page = AdminAccess::page($key);
         [$columns, $rows] = match ($key) {
-            'products' => [['Sản phẩm', 'Thương hiệu', 'Giá niêm yết'], array_map(static fn ($p) =>
-                [$p['name'], $p['brand'], format_vnd($p['default_variant']['price'])], MockData::products())],
-            'orders', 'pos' => [['Mã đơn', 'Khách hàng', 'Tình trạng', 'Tổng cộng'], $this->orders($key)],
-            'users' => [['Họ tên', 'Email', 'Điện thoại'], array_map(static fn ($u) =>
-                [$u['full_name'], $u['email'], $u['phone']], array_merge(MockData::rows('users'), DemoStore::rows('users')))],
+            'pos' => [['Mã đơn', 'Khách hàng', 'Tình trạng', 'Tổng cộng'], $this->posOrders()],
             'inventory' => [['SKU', 'Biến thể', 'Tồn kho'], array_map(static fn ($v) =>
                 [$v['sku'], $v['variant_name'], $v['stock_quantity']], MockData::rows('product_variants'))],
             'promotions' => [['Chương trình', 'Từ ngày', 'Đến ngày'], array_map(static fn ($p) =>
@@ -36,10 +32,9 @@ final class WorkspaceController
         return array_map(static fn ($q) => [$products[$q['product_id']], $q['content']], $questions);
     }
 
-    private function orders(string $page): array
+    private function posOrders(): array
     {
-        $orders = BuyerOrders::all();
-        if ($page === 'pos') $orders = array_filter($orders, static fn ($o) => $o['order_channel'] === 'offline_pos');
+        $orders = array_filter(BuyerOrders::all(), static fn ($o) => $o['order_channel'] === 'offline_pos');
         return array_map(static fn ($o) => [$o['order_code'], $o['customer_name'],
             AccountOrders::STATUS[$o['order_status']], format_vnd($o['total_amount'])], $orders);
     }

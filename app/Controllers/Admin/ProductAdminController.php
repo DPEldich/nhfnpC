@@ -1,0 +1,68 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Controllers\Admin;
+
+use App\Core\{Csrf, Request, Response, View};
+use App\Data\MockData;
+use App\Services\{AdminAccess, ProductEditor, ProductService};
+use DomainException;
+
+final class ProductAdminController
+{
+    public function index(): void
+    {
+        $page = AdminAccess::page('products');
+        $error = '';
+        if (Request::method() === 'POST') {
+            try {
+                if (!Csrf::verify()) throw new DomainException('Phiên làm việc đã hết hạn. Vui lòng tải lại trang.');
+                $_SESSION['product_notice'] = ProductService::remove(Request::int('id', 0, 'post'),
+                    Request::string('intent', '', 'post'), Request::int('revision', -1, 'post'));
+                Response::redirect('admin/products.php', 303);
+            } catch (DomainException $e) {
+                http_response_code(Csrf::verify() ? 422 : 403);
+                $error = $e->getMessage();
+            }
+        }
+        $filters = [];
+        foreach (['q', 'category', 'brand', 'type', 'status'] as $key) {
+            $value = Request::get($key);
+            $filters[$key] = is_string($value) ? trim($value) : '';
+        }
+        $notice = $_SESSION['product_notice'] ?? '';
+        unset($_SESSION['product_notice']);
+        View::render('admin/products_list', $page + ProductEditor::options() + compact('filters', 'error', 'notice') + [
+            'rows' => ProductEditor::listing($filters), 'pageStyles' => ['css/admin-products.css'], 'pageScripts' => ['js/admin/products.js'],
+        ], 'admin');
+    }
+
+    public function form(): void
+    {
+        $page = AdminAccess::page('products');
+        $slug = Request::get('slug');
+        $product = is_string($slug) ? (array_column(MockData::products(), null, 'slug')[$slug] ?? null) : null;
+        if ($slug !== null && !$product) {
+            if (Request::method() === 'POST') Response::error('Sản phẩm đã đổi đường dẫn hoặc đã bị xóa.', 404);
+            http_response_code(404);
+            View::render('admin/product_missing', $page, 'admin');
+            return;
+        }
+        if (Request::method() === 'POST') {
+            if (!Csrf::verify()) Response::error('Phiên làm việc đã hết hạn. Vui lòng tải lại trang.', 403);
+            if (Request::int('id', 0, 'post') !== ($product['id'] ?? 0)) Response::error('Sản phẩm đã thay đổi.', 409);
+            try {
+                ProductService::save($_POST, $_FILES['photos'] ?? [], $page['user']['id'], $product['id'] ?? null);
+            } catch (DomainException $e) {
+                Response::error($e->getMessage(), 422);
+            }
+            $_SESSION['product_notice'] = $product ? 'Đã lưu thay đổi sản phẩm.' : 'Đã thêm sản phẩm.';
+            Response::ok(['redirect' => url('admin/products.php')]);
+        }
+        View::render('admin/product_form', $page + ProductEditor::options() + compact('product') + [
+            'editor' => ['product' => $product, 'attributes' => array_column(MockData::rows('attributes'), null, 'id'),
+                'byCategory' => ProductEditor::ATTRIBUTES, 'parts' => ProductEditor::components(), 'base' => asset('')],
+            'pageStyles' => ['css/admin-products.css'], 'pageScripts' => ['js/core/api.js', 'js/admin/product-form.js'],
+        ], 'admin');
+    }
+}

@@ -30,6 +30,7 @@ final class ShoppingCart
                 ];
             }
         }
+        $this->state['items'] = array_intersect_key($this->state['items'], $this->catalog);
         $campaigns = array_column(MockData::rows('flash_sales'), null, 'id');
         foreach (MockData::rows('flash_sale_items') as $item) {
             if (self::active($campaigns[$item['flash_sale_id']]) && $item['sold_count'] < $item['quantity_limit']) {
@@ -53,7 +54,7 @@ final class ShoppingCart
         foreach (MockData::rows('order_items') as $line) {
             $order = $orders[$line['order_id']];
             if ($line['flash_sale_item_id'] === $sale['id'] && $order['customer_id'] === $this->buyer['id']
-                && in_array($order['order_status'], ['confirmed', 'shipping', 'completed'], true)) {
+                && (in_array($order['order_status'], ['confirmed', 'shipping', 'completed'], true) || !empty($order['returned_at']))) {
                 $remaining -= $line['quantity'];
             }
         }
@@ -175,7 +176,7 @@ final class ShoppingCart
         foreach ($parts as $part) {
             $rows[] = ['component_variant_id' => $part['component_variant_id'], 'slot_type' => $part['slot_type'],
                 'component_name_snapshot' => $part['name'], 'sku_snapshot' => $part['sku'],
-                'quantity' => $part['quantity'] * $sets, 'warranty_months' => $this->catalog[$part['sku']]['warranty_months']];
+                'quantity' => $part['quantity'] * $sets, 'warranty_months' => $part['warranty_months']];
         }
         return $rows;
     }

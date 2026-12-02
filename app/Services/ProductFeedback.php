@@ -32,7 +32,9 @@ final class ProductFeedback
     public function forProduct(int $productId): array
     {
         $visible = static fn ($row) => $row['product_id'] === $productId && $row['status'] === 'visible';
-        $reviews = array_filter($_SESSION['product_reviews'], $visible);
+        $refundedOrders = array_column(array_filter(MockData::rows('orders'), static fn ($o) => $o['payment_status'] === 'refunded'), null, 'id');
+        $refundedItems = array_column(array_filter(MockData::rows('order_items'), static fn ($i) => isset($refundedOrders[$i['order_id']])), null, 'id');
+        $reviews = array_filter($_SESSION['product_reviews'], static fn ($row) => $visible($row) && !isset($refundedItems[$row['order_item_id']]));
         $questions = array_filter($_SESSION['product_questions'], $visible);
         $item = $this->purchasedItem($productId);
         $byItem = array_column($reviews, null, 'order_item_id');
@@ -46,7 +48,7 @@ final class ProductFeedback
         return [
             'reviews' => $reviews, 'questions' => $threads, 'eligible' => $item !== null,
             'myReview' => $byItem[$item['id'] ?? 0] ?? null,
-            'names' => array_column(array_merge(MockData::rows('users'), DemoStore::rows('users')), 'full_name', 'id'),
+            'names' => array_column(MockData::rows('users'), 'full_name', 'id'),
         ];
     }
 

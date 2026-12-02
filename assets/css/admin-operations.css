@@ -1,0 +1,31 @@
+.ops-tabs, .operation-buttons, .user-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ops-tabs { margin-bottom: 20px; border-bottom: 1px solid var(--border-hairline); }
+.ops-tabs a, .ops-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; color: var(--accent-link); font-size: 14px; }
+.ops-tabs a { padding: 0 14px; color: var(--text-secondary); border-bottom: 2px solid transparent; }
+.ops-tabs a[aria-current] { border-color: var(--accent-blue); color: var(--text-primary); font-weight: 600; }
+button.ops-link { background: transparent; border: 0; padding: 0 4px; }
+.user-filters { padding: 18px 24px; gap: 14px; align-items: end; }
+.user-filters label, .directory-form label { display: grid; gap: 5px; font-weight: 550; font-size: 13px; }
+.directory-form .modal-body { display: grid; gap: 12px; }
+.directory-form [data-new-login] { display: grid; gap: 12px; }
+.ops-table :is(td, th) { vertical-align: middle; }
+.ops-table .operation-buttons { flex-wrap: nowrap; white-space: nowrap; }
+.order-panel { scroll-margin-top: 16px; }
+.order-content { padding: 0 24px 22px; font-size: 14px; }
+.order-steps { margin: 0 24px 20px; padding: 0; display: grid; grid-template-columns: repeat(4,1fr); list-style: none; gap: 4px; }
+.order-steps li { color: var(--text-secondary); font-size: 13px; }
+.order-steps span { display: block; height: 4px; border-radius: 3px; margin-bottom: 7px; background: var(--bg-elevated); }
+.order-steps .reached span { background: var(--accent-blue); }
+.order-steps [aria-current] { color: var(--accent-link); font-weight: 650; }
+.order-terminal { margin: 0 24px 12px; color: var(--status-warning); }
+.order-lines { padding: 0; list-style: none; }
+.order-lines li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-hairline); }
+.order-lines small { display: block; color: var(--text-secondary); }
+@media (max-width: 767px) {
+  .user-filters { padding: 16px; }
+  .user-filters label { flex: 1 1 145px; }
+  .ops-table td { min-width: 110px; }
+  .order-content { padding-inline: 14px; }
+  .order-steps { margin-inline: 14px; }
+  .ops-tabs a { font-size: 13px; padding-inline: 8px; }
+}

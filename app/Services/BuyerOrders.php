@@ -55,7 +55,7 @@ final class BuyerOrders
             $code = 'ORD-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(6)));
             $order = [
                 'order_code' => $code, 'customer_id' => $buyer['id'], 'customer_name' => $recipient['receiver_name'],
-                'customer_phone' => $recipient['receiver_phone'], 'shipping_address' => $address, 'order_channel' => 'online',
+                'customer_phone' => $recipient['receiver_phone'], 'shipping_address' => $address, 'province' => $recipient['province'], 'district' => $recipient['district'], 'order_channel' => 'online',
                 'payment_method' => $payment, 'payment_status' => 'unpaid', 'order_status' => 'pending',
                 'created_at' => date('Y-m-d H:i:s'), 'promotion_id' => $quote['promotion']['id'] ?? null,
                 'promotion_label' => $quote['promotion']['name'] ?? '', 'token' => $token, 'items' => $quote['items'],
@@ -71,12 +71,7 @@ final class BuyerOrders
 
     public static function all(): array
     {
-        $all = array_merge(MockData::rows('orders'), DemoStore::rows('orders'));
-        $cancelled = DemoStore::rows('cancellations');
-        foreach ($all as &$order) {
-            if (isset($cancelled[$order['order_code']])) $order['order_status'] = 'cancelled';
-        }
-        unset($order);
+        $all = MockData::rows('orders');
         usort($all, static fn ($a, $b) => strcmp($b['created_at'], $a['created_at']));
         return $all;
     }

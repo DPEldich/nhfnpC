@@ -1,7 +1,7 @@
 <?php $code = $order['order_code']; $parts = $eligible[$code]; ?>
 <article class="surface-card history-card">
     <header><div><p class="studio-meta"><?= e(date('d/m/Y · H:i', strtotime($order['created_at']))) ?></p><h3><?= e($code) ?></h3></div>
-        <span class="order-state"><?= e($statuses[$order['order_status']]) ?></span></header>
+        <span class="order-state"><?= e(!empty($order['returned_at']) ? 'Đã trả hàng' : $statuses[$order['order_status']]) ?></span></header>
     <?php foreach ($order['items'] as $item): ?>
         <p><?= e($item['quantity']) ?> × <?= e($item['product_name_snapshot']) ?>
         <?php if ($order['order_status'] === 'completed' && $order['payment_status'] === 'paid' && isset($reviewLinks[$item['variant_id']])): ?>

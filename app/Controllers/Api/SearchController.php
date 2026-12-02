@@ -18,7 +18,7 @@ final class SearchController
         $query = trim($query);
         $items = [];
         foreach (MockData::products() as $product) {
-            if ($query !== '' && mb_stripos($product['name'], $query) !== false) {
+            if ($product['is_active'] && $query !== '' && mb_stripos($product['name'], $query) !== false) {
                 $variant = $product['default_variant'];
                 $items[] = [
                     'id' => $product['id'], 'url' => url('product.php?slug=' . $product['slug']), 'name' => $product['name'],

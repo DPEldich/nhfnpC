@@ -71,7 +71,7 @@ final class AdminReports
 
     public static function ranking(array $orders, string $from, string $to, string $sort): array
     {
-        $users = array_column(array_merge(MockData::rows('users'), DemoStore::rows('users')), 'full_name', 'id');
+        $users = array_column(MockData::rows('users'), 'full_name', 'id');
         $customers = [];
         foreach ($orders as $order) {
             $id = $order['customer_id'];

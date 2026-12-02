@@ -5,27 +5,27 @@ namespace App\Data;
 
 final class MockData
 {
-    public static function rows(string $table): array
+    public static function seed(string $table): array
     {
         static $tables;
         $tables ??= require __DIR__ . '/storefront_fixtures.php';
-        $rows = $tables[$table];
+        return $tables[$table];
+    }
+
+    public static function rows(string $table): array
+    {
+        if (in_array($table, ['users', 'suppliers'], true)) return AccountDirectory::rows($table);
+        $rows = in_array($table, ProductCatalog::TABLES, true) ? ProductCatalog::rows($table) : self::seed($table);
+        if (in_array($table, ['order_items', 'order_item_components', 'orders'], true)) $rows = array_merge($rows, OrderBook::checkoutRows($table));
+        if (in_array($table, ['financial_transactions', 'sale_receipts'], true)) return OrderBook::project($table, $rows);
         if ($table === 'warranty_claims') return array_merge($rows, DemoStore::rows('warranty_claims'));
-        if ($table === 'product_serials' || $table === 'warranty_logs') {
-            $claims = DemoStore::rows('warranty_claims');
-            if ($table === 'warranty_logs') {
-                $lastId = max([0, ...array_column($rows, 'id')]);
-                foreach ($claims as $claim) {
-                    $rows[] = ['id' => ++$lastId, 'warranty_claim_id' => $claim['id'], 'actor_id' => $claim['customer_id'], 'old_status' => null,
-                        'new_status' => 'submitted', 'note' => $claim['issue_description'], 'created_at' => $claim['created_at']];
-                }
-                return $rows;
+        if ($table === 'warranty_logs') {
+            $lastId = max([0, ...array_column($rows, 'id')]);
+            foreach (DemoStore::rows('warranty_claims') as $claim) {
+                $rows[] = ['id' => ++$lastId, 'warranty_claim_id' => $claim['id'], 'actor_id' => $claim['customer_id'], 'old_status' => null,
+                    'new_status' => 'submitted', 'note' => $claim['issue_description'], 'created_at' => $claim['created_at']];
             }
-            $open = array_column(array_filter($claims, static fn ($c) => !in_array($c['status'], ['completed', 'rejected'], true)), null, 'serial_id');
-            foreach ($rows as &$serial) {
-                if (isset($open[$serial['id']])) $serial['status'] = 'warranty_processing';
-            }
-            unset($serial);
+            return $rows;
         }
         if (!in_array($table, ['orders', 'product_variants', 'product_serials', 'promotions', 'flash_sale_items'], true)) return $rows;
         foreach (DemoStore::rows('cancellations') as $code => $event) {
@@ -55,6 +55,14 @@ final class MockData
             }
             unset($row);
         }
+        $rows = OrderBook::project($table, $rows);
+        if ($table === 'product_serials') {
+            $open = array_column(array_filter(DemoStore::rows('warranty_claims'), static fn ($c) => !in_array($c['status'], ['completed', 'rejected'], true)), null, 'serial_id');
+            foreach ($rows as &$serial) {
+                if (isset($open[$serial['id']])) $serial['status'] = 'warranty_processing';
+            }
+            unset($serial);
+        }
         return $rows;
     }
 
@@ -74,7 +82,7 @@ final class MockData
         $definitions = array_column(self::rows('attributes'), null, 'id');
 
         foreach ($products as &$product) {
-            $product['brand'] = $brands[$product['brand_id']];
+            $product['brand'] = $brands[$product['brand_id']] ?? '';
             $product['attributes'] = $product['variants'] = $product['images'] = [];
         }
         unset($product);
@@ -91,9 +99,10 @@ final class MockData
             $part = $variants[$row['component_variant_id']];
             $variants[$row['prebuilt_variant_id']]['components'][] = $row + [
                 'sku' => $part['sku'], 'variant_name' => $part['variant_name'],
-                'stock_quantity' => $part['is_active'] ? $part['stock_quantity'] : 0,
+                'stock_quantity' => $part['is_active'] && $products[$part['product_id']]['is_active'] ? $part['stock_quantity'] : 0,
                 'specs' => self::specifications($products[$part['product_id']], $part + ['attributes' => []]),
                 'name' => $products[$part['product_id']]['name'],
+                'warranty_months' => $products[$part['product_id']]['warranty_months'],
             ];
         }
         foreach ($variants as $variant) {
@@ -141,8 +150,10 @@ final class MockData
     {
         $sale = self::rows('flash_sales')[0];
         $variants = array_column(self::rows('product_variants'), null, 'id');
+        $sale['items'] = [];
         foreach (self::rows('flash_sale_items') as $item) {
-            $variant = $variants[$item['variant_id']];
+            $variant = $variants[$item['variant_id']] ?? null;
+            if (!$variant || !$variant['is_active'] || empty($products[$variant['product_id']]['is_active'])) continue;
             $sale['items'][] = $item + ['variant' => $variant, 'product' => $products[$variant['product_id']]];
         }
         return $sale;

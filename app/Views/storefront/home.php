@@ -1,9 +1,10 @@
-<?php use App\Core\View; $variant = $hero['default_variant']; ?>
+<?php use App\Core\View; ?>
 <div class="promo-bar">
     <?php View::partial('icon', ['name' => 'ticket-perforated']); ?> <span>Giảm <strong><?= e(format_vnd($coupon['discount_value'])) ?></strong> cho đơn từ 15 triệu</span>
     <button class="coupon" data-coupon="<?= e($coupon['code']) ?>" aria-label="Sao chép mã <?= e($coupon['code']) ?>"><?= e($coupon['code']) ?></button>
 </div>
 <div class="shell">
+    <?php if ($hero): $variant = $hero['default_variant']; ?>
     <section class="hero" aria-labelledby="hero-title">
         <div class="hero-art" aria-hidden="true"><span class="orbit"></span></div>
         <div class="hero-copy">
@@ -15,6 +16,7 @@
         </div>
         <div class="hero-product"><img src="<?= e(asset($variant['image_url'])) ?>" alt="Bộ nhfnpC Gaming Pro với vỏ đen và quạt RGB" fetchpriority="high"></div>
     </section>
+    <?php endif; ?>
     <section id="categories" class="category-section">
         <div class="section-head"><h2>Danh mục sản phẩm</h2>
             <div class="rail-controls"><button class="circle-btn" data-scroll="-1" aria-controls="category-rail" aria-label="Danh mục trước"><?php View::partial('icon', ['name' => 'chevron-left']); ?></button><button class="circle-btn" data-scroll="1" aria-controls="category-rail" aria-label="Danh mục tiếp theo"><?php View::partial('icon', ['name' => 'chevron-right']); ?></button></div>

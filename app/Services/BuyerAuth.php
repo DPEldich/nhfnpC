@@ -5,7 +5,6 @@ namespace App\Services;
 
 use App\Core\Request;
 use App\Core\Response;
-use App\Data\DemoStore;
 use App\Data\MockData;
 use DomainException;
 
@@ -13,7 +12,12 @@ final class BuyerAuth
 {
     public static function current(): ?array
     {
-        return $_SESSION['store_buyer'] ?? null;
+        $id = $_SESSION['store_buyer']['id'] ?? null;
+        if (!$id) return null;
+        $user = UserManagement::identity($id);
+        if ($user && in_array($user['role'], ['KH', 'NV'], true)) return $user;
+        self::logout();
+        return null;
     }
 
     public static function requireBuyer(string $next): array
@@ -39,28 +43,13 @@ final class BuyerAuth
 
     public static function register(array $form): array
     {
-        $hash = password_hash($form['password'], PASSWORD_DEFAULT);
-        return DemoStore::update('users', static function (array &$rows) use ($form, $hash) {
-            $all = array_merge(MockData::rows('users'), $rows);
-            foreach ($all as $row) {
-                if (strcasecmp($form['email'], $row['email']) === 0) throw new DomainException('Email đã được đăng ký.');
-                if ($form['phone'] === $row['phone']) throw new DomainException('Số điện thoại đã được đăng ký.');
-            }
-            $roles = array_column(MockData::rows('roles'), 'id', 'code');
-            $user = [
-                'id' => max(array_column($all, 'id')) + 1, 'role_id' => $roles['KH'], 'status' => 'active',
-                'full_name' => $form['full_name'], 'email' => strtolower($form['email']), 'phone' => $form['phone'],
-                'password_hash' => $hash,
-            ];
-            $rows[] = $user;
-            return $user;
-        });
+        return UserManagement::registerBuyer($form);
     }
 
     public static function authenticate(string $email, string $password): array
     {
-        foreach (array_merge(MockData::rows('users'), DemoStore::rows('users')) as $row) {
-            if (strcasecmp($email, $row['email']) !== 0 || !password_verify($password, $row['password_hash'])) continue;
+        foreach (MockData::rows('users') as $row) {
+            if (!empty($row['deleted_at']) || strcasecmp($email, $row['email']) !== 0 || !password_verify($password, $row['password_hash'])) continue;
             $role = array_column(MockData::rows('roles'), 'code', 'id')[$row['role_id']];
             if ($row['status'] !== 'active' || !in_array($role, ['KH', 'NV'], true)) {
                 throw new DomainException('Tài khoản này không thể đăng nhập cửa hàng.');

@@ -18,7 +18,7 @@ final class InvoiceController
         $code = is_string($code) ? $code : '';
         $adminView = Request::get('view') === 'admin';
         if ($adminView) {
-            AdminAccess::page('index');
+            AdminAccess::page('orders');
             $match = array_column(BuyerOrders::all(), null, 'order_code')[$code] ?? null;
             $order = $match ? BuyerOrders::details($match) : null;
         } else {
@@ -26,7 +26,7 @@ final class InvoiceController
         }
         if (!$order) http_response_code(404);
         View::render('storefront/invoice', [
-            'pageTitle' => 'Hóa đơn — nhfnpC', 'order' => $order, 'adminView' => $adminView,
+            'pageTitle' => 'Hóa đơn — nhfnpC', 'order' => $order, 'adminView' => $adminView, 'fromOrders' => $adminView && Request::get('from') === 'orders',
             'payments' => BuyerOrders::PAYMENTS + ['cash' => 'Tiền mặt tại quầy'], 'pageScripts' => ['storefront/invoice.js'],
         ], 'checkout');
     }

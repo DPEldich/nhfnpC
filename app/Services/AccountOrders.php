@@ -17,29 +17,7 @@ final class AccountOrders
 
     public static function cancel(int $owner, string $code): void
     {
-        DemoStore::update('cancellations', static function (array &$events) use ($owner, $code) {
-            $order = BuyerOrders::invoice($owner, $code);
-            if (!$order) throw new DomainException('Không tìm thấy đơn hàng.');
-            if (isset($events[$code])) return;
-            if (!in_array($order['order_status'], ['pending', 'confirmed'], true))
-                throw new DomainException('Đơn hàng đã qua giai đoạn cho phép hủy.');
-            if (isset($order['id']) && in_array($order['id'], array_column(MockData::rows('sale_receipts'), 'order_id'), true))
-                throw new DomainException('Đơn đã xuất kho, không thể hủy.');
-            $stock = $sales = [];
-            if ($order['order_status'] === 'confirmed') {
-                foreach ($order['items'] as $line) {
-                    foreach ($line['components'] ?: [$line] as $part) {
-                        $id = $part['component_variant_id'] ?? $part['variant_id'];
-                        $stock[$id] = ($stock[$id] ?? 0) + $part['quantity'];
-                    }
-                    if ($id = $line['flash_sale_item_id'] ?? null) $sales[$id] = ($sales[$id] ?? 0) + $line['quantity'];
-                }
-            }
-            $events[$code] = ['stock' => $stock, 'sales' => $sales,
-                'promotion' => $order['order_status'] === 'confirmed' ? $order['promotion_id'] : null,
-                'line_ids' => array_column($order['items'], 'id'),
-                'component_ids' => array_merge([], ...array_map(static fn ($i) => array_column($i['components'], 'id'), $order['items']))];
-        });
+        OrderManagement::apply($code, 'cancel', $owner, true);
     }
 
     public static function claims(int $owner): array

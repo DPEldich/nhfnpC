@@ -117,3 +117,5 @@
   .sku-option { flex-wrap: wrap; }
   .tech-specs { font-size: 14px; }
 }
+
+.product-description { white-space: pre-line; }

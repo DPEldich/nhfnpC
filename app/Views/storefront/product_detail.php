@@ -53,6 +53,8 @@ $path = 'product.php?' . http_build_query(['slug' => $product['slug'], 'sku' => 
             </form>
         </div>
     </section>
+    <?php if (!empty($product['description'])): ?><section class="detail-section"><h2>Mô tả sản phẩm</h2>
+        <p class="product-description"><?= e($product['description']) ?></p></section><?php endif; ?>
     <section class="detail-section" id="specs"><h2>Thông số kỹ thuật</h2>
         <?php foreach ($options as $option): ?><div data-panel="<?= e($option['sku']) ?>" <?= $option['id'] === $selected['id'] ? '' : 'hidden' ?>>
             <?php if ($option['components']): ?><h3>Cấu hình <?= e($option['variant_name']) ?></h3>

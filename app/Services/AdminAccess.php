@@ -49,7 +49,12 @@ final class AdminAccess
 
     public static function current(): ?array
     {
-        return $_SESSION['admin_user'] ?? null;
+        $id = $_SESSION['admin_user']['id'] ?? null;
+        if (!$id) return null;
+        $user = UserManagement::identity($id);
+        if ($user && self::navigation($user['role'])) return $user;
+        self::logout();
+        return null;
     }
 
     public static function signIn(string $email, string $password): bool
