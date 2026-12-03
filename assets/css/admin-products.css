@@ -5,6 +5,10 @@
   display: inline-flex; min-height: 44px; min-width: 44px; align-items: center; justify-content: center; font-size: 14px; font-weight: 500;
 }
 .row-actions { gap: 4px; }
+.product-list .row-actions { flex-wrap: wrap; }
+.product-list .product-actions-cell { min-width: 220px; }
+.product-list .removal-reasons { margin: 6px 0 0; padding-left: 16px; max-width: 34ch; font-size: 12px; line-height: 1.45; color: var(--text-secondary); }
+.product-list .removal-reasons li + li { margin-top: 2px; }
 .row-actions button, .text-action { border: 0; background: transparent; color: var(--text-secondary); padding: 0 8px; border-radius: 8px; }
 .row-actions button:disabled { opacity: .5; }
 .row-actions .row-action-hide { color: var(--badge-warning-text); }

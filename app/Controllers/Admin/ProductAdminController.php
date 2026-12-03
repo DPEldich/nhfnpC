@@ -33,8 +33,16 @@ final class ProductAdminController
         $notice = $_SESSION['product_notice'] ?? '';
         unset($_SESSION['product_notice']);
         View::render('admin/products_list', $page + ProductEditor::options() + compact('filters', 'error', 'notice') + [
-            'rows' => ProductEditor::listing($filters), 'pageStyles' => ['css/admin-products.css'], 'pageScripts' => ['js/admin/products.js'],
+            'rows' => ProductEditor::listing($filters),
+            'pageStyles' => [$this->versionedAsset('css/admin-products.css')],
+            'pageScripts' => [$this->versionedAsset('js/admin/products.js')],
         ], 'admin');
+    }
+
+    private function versionedAsset(string $relative): string
+    {
+        $mtime = @filemtime(APP_ROOT . '/assets/' . $relative);
+        return $mtime !== false ? $relative . '?v=' . $mtime : $relative;
     }
 
     public function form(): void

@@ -19,27 +19,31 @@ final class ProductEditor
         return CategoryModel::requiredAttributesMap();
     }
 
-    public static function orderVariants(): array
-    {
-        return ProductModel::soldVariantIds();
-    }
-
     public static function listing(array $filters): array
     {
         $categories = CategoryModel::byId();
-        $sold = self::orderVariants();
-        $rows = [];
+        $matched = [];
+        $allVariantIds = [];
         foreach (ProductModel::all(false) as $p) {
-            $category = $categories[$p['category_id']];
+            $category = $categories[$p['category_id']] ?? ['id' => 0, 'parent_id' => null, 'name' => '—'];
             $sku = implode(' ', array_column($p['variants'], 'sku'));
             if (($filters['q'] !== '' && mb_stripos($p['name'] . ' ' . $sku, $filters['q']) === false)
                 || ($filters['category'] && !in_array((int) $filters['category'], [$category['id'], $category['parent_id']], true))
                 || ($filters['brand'] && $filters['brand'] !== (string) $p['brand_id'])
                 || ($filters['type'] && $filters['type'] !== $p['product_type'])
-                || ($filters['status'] !== '' && $filters['status'] !== (string) $p['is_active'])) continue;
+                || ($filters['status'] !== '' && $filters['status'] !== (string) $p['is_active'])) {
+                continue;
+            }
+            $matched[] = $p + ['category_name' => $category['name']];
+            foreach ($p['variants'] as $v) {
+                $allVariantIds[] = (int) $v['id'];
+            }
+        }
+        $deps = ProductModel::removalDependenciesForVariants($allVariantIds);
+        $rows = [];
+        foreach ($matched as $p) {
             $rows[] = $p + [
-                'category_name' => $category['name'],
-                'has_sold' => (bool) array_intersect_key(array_column($p['variants'], null, 'id'), $sold),
+                'removal' => ProductService::removalDecision($p, array_column($p['variants'], 'id'), $deps),
             ];
         }
         return array_reverse($rows);

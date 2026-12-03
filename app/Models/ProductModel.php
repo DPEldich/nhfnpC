@@ -719,6 +719,42 @@ final class ProductModel
         return array_fill_keys(array_map(static fn ($r) => (int) $r['id'], $rows), true);
     }
 
+    /**
+     * Batch-inspect removal dependency keys across all given variant IDs (active and inactive).
+     *
+     * @param array<int|string> $variantIds
+     * @return array<int, array<string, true>> Map variant_id => set of reason keys ('order'|'receipt'|'serial'|'flash_sale'|'bom')
+     */
+    public static function removalDependenciesForVariants(array $variantIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $variantIds), static fn (int $id): bool => $id > 0)));
+        if (!$ids) {
+            return [];
+        }
+        $deps = [];
+        foreach (array_chunk($ids, 300) as $chunk) {
+            $in = implode(',', array_fill(0, count($chunk), '?'));
+            $rows = Database::fetchAll(
+                "SELECT variant_id, 'order' AS reason FROM order_items WHERE variant_id IN ({$in})
+                 UNION
+                 SELECT component_variant_id AS variant_id, 'order' AS reason FROM order_item_components WHERE component_variant_id IN ({$in})
+                 UNION
+                 SELECT variant_id, 'receipt' AS reason FROM inventory_receipt_items WHERE variant_id IN ({$in})
+                 UNION
+                 SELECT variant_id, 'serial' AS reason FROM product_serials WHERE variant_id IN ({$in})
+                 UNION
+                 SELECT variant_id, 'flash_sale' AS reason FROM flash_sale_items WHERE variant_id IN ({$in})
+                 UNION
+                 SELECT component_variant_id AS variant_id, 'bom' AS reason FROM pc_prebuilt_items WHERE component_variant_id IN ({$in})",
+                array_merge($chunk, $chunk, $chunk, $chunk, $chunk, $chunk)
+            );
+            foreach ($rows as $row) {
+                $deps[(int) $row['variant_id']][(string) $row['reason']] = true;
+            }
+        }
+        return $deps;
+    }
+
     public static function hasRetailReferences(array $variantIds): bool
     {
         if (!$variantIds) {
@@ -823,6 +859,15 @@ final class ProductModel
     {
         $row = Database::fetchOne('SELECT * FROM products WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [$id]);
         return $row ? self::normalizeProduct($row) : null;
+    }
+
+    /** Lock all SKU IDs of a product in deterministic ID order. */
+    public static function lockProductVariantIds(int $productId): array
+    {
+        return array_map('intval', array_column(
+            Database::fetchAll('SELECT id FROM product_variants WHERE product_id = ? ORDER BY id ASC FOR UPDATE', [$productId]),
+            'id'
+        ));
     }
 
     public static function lockVariantsOrdered(array $ids): array

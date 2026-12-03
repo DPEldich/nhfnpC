@@ -9,6 +9,46 @@ use DomainException;
 
 final class ProductService
 {
+    private const BLOCK_REASONS = [
+        'receipt' => 'Đã lập phiếu nhập/xuất kho.',
+        'serial' => 'Đã có mã serial trong kho.',
+        'flash_sale' => 'Đang gắn với đợt Flash Sale.',
+        'bom' => 'Đang dùng trong cấu hình PC ráp sẵn (hãy thay linh kiện trong cấu hình trước).',
+    ];
+
+    /**
+     * Authoritative removal decision shared by admin listing and POST remove().
+     *
+     * @param array<int|string> $variantIds All SKU IDs (active and inactive) belonging to the product
+     * @param array<int, array<string, true>> $deps Output of ProductModel::removalDependenciesForVariants()
+     * @return array{action: 'hide'|'hidden'|'delete'|'blocked', reasons: string[], status_note: string}
+     */
+    public static function removalDecision(array $product, array $variantIds, array $deps): array
+    {
+        $found = [];
+        foreach ($variantIds as $vid) {
+            $found += $deps[(int) $vid] ?? [];
+        }
+
+        if (isset($found['order'])) {
+            return !empty($product['is_active'])
+                ? ['action' => 'hide', 'reasons' => [], 'status_note' => 'Đã có trong đơn hàng']
+                : ['action' => 'hidden', 'reasons' => [], 'status_note' => 'Đã ẩn (có đơn hàng)'];
+        }
+
+        $reasons = [];
+        foreach (self::BLOCK_REASONS as $key => $text) {
+            if (isset($found[$key])) {
+                $reasons[] = $text;
+            }
+        }
+        if ($reasons) {
+            return ['action' => 'blocked', 'reasons' => $reasons, 'status_note' => ''];
+        }
+
+        return ['action' => 'delete', 'reasons' => [], 'status_note' => ''];
+    }
+
     public static function remove(int $id, string $intent, int $revision): string
     {
         $oldPhotos = [];
@@ -17,24 +57,30 @@ final class ProductService
             if (!$product || $product['revision'] !== $revision) {
                 throw new DomainException('Sản phẩm đã thay đổi. Hãy tải lại trang trước khi tiếp tục.');
             }
-            $variantIds = array_map('intval', array_column(
-                Database::fetchAll('SELECT id FROM product_variants WHERE product_id = ? ORDER BY id ASC FOR UPDATE', [$id]),
-                'id'
-            ));
-            $sold = (bool) array_intersect($variantIds, array_keys(ProductModel::soldVariantIds()));
-            if ($intent !== ($sold ? 'hide' : 'delete')) {
-                throw new DomainException('Lịch sử bán đã thay đổi. Vui lòng kiểm tra lại.');
-            }
-            if ($sold) {
+            $variantIds = ProductModel::lockProductVariantIds($id);
+            $deps = ProductModel::removalDependenciesForVariants($variantIds);
+            $decision = self::removalDecision($product, $variantIds, $deps);
+
+            if ($decision['action'] === 'hide') {
+                if ($intent !== 'hide') {
+                    throw new DomainException('Sản phẩm đã có trong đơn hàng nên không thể xóa; chỉ có thể ẩn để giữ lịch sử.');
+                }
                 ProductModel::hide($id);
-                return 'Đã ẩn sản phẩm và giữ lại lịch sử hóa đơn.';
+                return 'Đã ẩn sản phẩm và giữ lại lịch sử đơn hàng.';
             }
-            if (ProductModel::hasRetailReferences($variantIds)) {
-                throw new DomainException('Cần giữ SKU đã lập phiếu nhập, có serial hoặc đã gắn với Flash Sale.');
+
+            if ($decision['action'] === 'hidden') {
+                throw new DomainException('Sản phẩm đã ở trạng thái ẩn để giữ lịch sử đơn hàng.');
             }
-            if (ProductModel::hasPrebuiltReferences($variantIds)) {
-                throw new DomainException('Linh kiện đang dùng trong cấu hình PC. Hãy thay linh kiện trong cấu hình trước.');
+
+            if ($decision['action'] === 'blocked') {
+                throw new DomainException('Không thể xóa sản phẩm: ' . implode(' ', $decision['reasons']));
             }
+
+            if ($intent !== 'delete') {
+                throw new DomainException('Yêu cầu thao tác không hợp lệ. Vui lòng tải lại trang.');
+            }
+
             $oldPhotos = array_column(
                 Database::fetchAll('SELECT image_url FROM product_images WHERE product_id = ?', [$id]),
                 'image_url'
