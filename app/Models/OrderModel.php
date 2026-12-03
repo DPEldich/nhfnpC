@@ -26,6 +26,14 @@ final class OrderModel
         return (int) Database::fetchValue('SELECT COUNT(*) FROM orders WHERE order_status = ?', [$status]);
     }
 
+    public static function countByStatusAndChannel(string $status, string $channel): int
+    {
+        return (int) Database::fetchValue(
+            'SELECT COUNT(*) FROM orders WHERE order_status = ? AND order_channel = ?',
+            [$status, $channel]
+        );
+    }
+
     public static function byCustomerPaginated(int $customerId, string $status = '', int $page = 1, int $perPage = 10): array
     {
         $perPage = max(1, min(50, $perPage));

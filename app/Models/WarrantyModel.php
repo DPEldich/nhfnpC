@@ -17,8 +17,14 @@ final class WarrantyModel
         return self::browseForStaffPaginated($status, '', 1, $limit)['rows'];
     }
 
-    public static function browseForStaffPaginated(?string $status = null, string $claimCode = '', int $page = 1, int $perPage = 25): array
-    {
+    public static function browseForStaffPaginated(
+        ?string $status = null,
+        string $claimCode = '',
+        int $page = 1,
+        int $perPage = 25,
+        bool $staleOnly = false,
+        ?int $staleDays = null
+    ): array {
         $perPage = max(1, min(500, $perPage));
         $page = max(1, $page);
         $where = [];
@@ -31,13 +37,20 @@ final class WarrantyModel
             $where[] = 'claim_code = ?';
             $params[] = $claimCode;
         }
+        if ($staleOnly) {
+            $days = max(1, $staleDays ?? (int) (app_config('ops_queues', [])['stale_warranty_days'] ?? 7));
+            $where[] = "status NOT IN ('completed', 'rejected')";
+            $where[] = 'updated_at <= TIMESTAMPADD(DAY, ?, NOW())';
+            $params[] = -$days;
+        }
         $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
         $total = (int) Database::fetchValue("SELECT COUNT(*) FROM warranty_claims {$whereSql}", $params);
         $totalPages = max(1, (int) ceil($total / $perPage));
         $page = min($page, $totalPages);
         $offset = ($page - 1) * $perPage;
+        $orderBy = $staleOnly ? 'ORDER BY updated_at ASC, id ASC' : 'ORDER BY id DESC';
         $rows = $total === 0 ? [] : Database::fetchAll(
-            "SELECT * FROM warranty_claims {$whereSql} ORDER BY id DESC LIMIT {$perPage} OFFSET {$offset}",
+            "SELECT * FROM warranty_claims {$whereSql} {$orderBy} LIMIT {$perPage} OFFSET {$offset}",
             $params
         );
         return [
@@ -192,6 +205,22 @@ final class WarrantyModel
         return (int) Database::fetchValue(
             "SELECT COUNT(*) FROM warranty_claims WHERE status NOT IN ('completed', 'rejected')"
         );
+    }
+
+    public static function staleOpenCount(int $days = 7): int
+    {
+        $days = max(1, $days);
+        return (int) Database::fetchValue(
+            "SELECT COUNT(*) FROM warranty_claims
+             WHERE status NOT IN ('completed', 'rejected')
+               AND updated_at <= TIMESTAMPADD(DAY, ?, NOW())",
+            [-$days]
+        );
+    }
+
+    public static function countByStatus(string $status): int
+    {
+        return (int) Database::fetchValue('SELECT COUNT(*) FROM warranty_claims WHERE status = ?', [$status]);
     }
 
     public static function createClaim(array $data, ?int $actorId): int

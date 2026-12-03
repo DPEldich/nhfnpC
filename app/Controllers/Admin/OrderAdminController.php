@@ -34,6 +34,7 @@ final class OrderAdminController
         View::render('admin/orders', $page + $result + compact('filters','query','path','notice') + [
             'order' => $order ? BuyerOrders::details($order) : null, 'actions' => $order ? OrderManagement::actions($order) : [],
             'labels' => OrderManagement::ACTIONS, 'steps' => OrderManagement::STEPS, 'statuses' => AccountOrders::STATUS,
+            'canExportCsv' => in_array($page['user']['role'], ['ADMIN', 'QLY'], true),
             'error' => $error ?? '', 'pageStyles' => ['css/admin-products.css','css/admin-operations.css'], 'pageScripts' => ['js/admin/orders.js'],
         ], 'admin');
     }

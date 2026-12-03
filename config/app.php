@@ -32,4 +32,9 @@ return [
     'base_url'   => $detectBaseUrl(),
     'debug'      => true,
     'upload_max' => 5 * 1024 * 1024, // 5MB
+    'ops_queues' => [
+        'low_stock_min' => 1,
+        'low_stock_max' => 5,
+        'stale_warranty_days' => 7,
+    ],
 ];

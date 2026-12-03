@@ -19,6 +19,12 @@
             <strong><?= e($value) ?></strong><small><?= e($caption) ?></small></article>
     <?php endforeach; ?>
 </div>
+<?php if (!empty($queues)): ?>
+<section class="ops-queue-section" aria-labelledby="ops-queue-heading">
+    <h2 id="ops-queue-heading" class="ops-section-title">Việc cần xử lý</h2>
+    <?php View::partial('ops_queue_tiles', compact('queues')); ?>
+</section>
+<?php endif; ?>
 <section class="report-panel finance-panel" aria-labelledby="finance-heading">
     <div class="panel-heading">
         <div><h2 id="finance-heading">Thống kê thu chi</h2></div>
@@ -34,7 +40,7 @@
     <div class="chart-area"><canvas id="finance-chart" role="img" aria-label="Biểu đồ cột so sánh tổng thu và tổng chi theo kỳ" data-buckets="<?= e(json_encode($buckets, JSON_THROW_ON_ERROR)) ?>"></canvas></div>
 </section>
 <section class="report-panel" aria-labelledby="journal-heading">
-    <div class="panel-heading"><h2 id="journal-heading">Nhật ký giao dịch</h2><span class="muted"><?= e(count($journal)) ?> giao dịch</span></div>
+    <div class="panel-heading"><h2 id="journal-heading">Nhật ký giao dịch</h2><div class="panel-actions"><span class="muted"><?= e(count($journal)) ?> giao dịch</span><a class="subtle-button" href="<?= e(url('admin/export.php?' . http_build_query(['dataset' => 'finance', 'date' => $date, 'period' => $period]))) ?>"><?php View::partial('icon', ['name' => 'download']); ?> Xuất CSV</a></div></div>
     <div class="table-responsive"><table class="admin-table"><thead><tr><th>Ngày ghi sổ</th><th>Chứng từ / Nội dung</th><th>Loại</th><th class="numeric">Số tiền</th></tr></thead>
         <tbody><?php foreach ($journal as $row): ?><tr>
             <td class="nowrap"><?= e(format_datetime($row['transaction_date'])) ?></td>
@@ -45,7 +51,7 @@
     <?php if (!$journal): ?><p class="empty-state">Chưa có giao dịch trong kỳ này.</p><?php endif; ?>
 </section>
 <section class="report-panel" aria-labelledby="ranking-heading" id="ranking">
-    <div class="panel-heading"><div><h2 id="ranking-heading">Top 5 khách hàng</h2><p>Xếp theo tổng tiền đơn đã hoàn tất và thanh toán.</p></div></div>
+    <div class="panel-heading"><div><h2 id="ranking-heading">Top 5 khách hàng</h2><p>Xếp theo tổng tiền đơn đã hoàn tất và thanh toán.</p></div><a class="subtle-button" data-export-ranking href="<?= e(url('admin/export.php?' . http_build_query(['dataset' => 'top5', 'date' => $date, 'from' => $from, 'to' => $to, 'sort' => $sort]))) ?>"><?php View::partial('icon', ['name' => 'download']); ?> Xuất CSV</a></div>
     <form id="ranking-filter" class="ranking-filter" method="get" action="<?= e(url('admin/index.php#ranking')) ?>">
         <input type="hidden" name="date" value="<?= e($date) ?>"><input type="hidden" name="period" value="<?= e($period) ?>">
         <label>Từ ngày<input class="form-control" type="date" name="from" required value="<?= e($from) ?>"></label>

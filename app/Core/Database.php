@@ -71,6 +71,13 @@ final class Database
         return $stmt->fetchColumn();
     }
 
+    public static function statement(string $sql, array $params = []): \PDOStatement
+    {
+        $stmt = self::connection()->prepare($sql);
+        $stmt->execute($params);
+        return $stmt;
+    }
+
     public static function execute(string $sql, array $params = []): int
     {
         try {

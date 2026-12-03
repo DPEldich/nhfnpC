@@ -19,7 +19,7 @@
         <div class="filter-actions"><button class="subtle-button">Lọc đơn</button><a href="<?= e(url('admin/orders.php')) ?>">Xóa bộ lọc</a></div>
     </form>
 </section>
-<section class="report-panel"><div class="panel-heading"><h2>Danh sách đơn hàng</h2><span class="muted"><?= e(count($rows)) ?> đơn</span></div>
+<section class="report-panel"><div class="panel-heading"><h2>Danh sách đơn hàng</h2><div class="panel-actions"><span class="muted"><?= e(count($rows)) ?> đơn</span><?php if (!empty($canExportCsv)): ?><a class="subtle-button" href="<?= e(url('admin/export.php?' . http_build_query(['dataset' => 'orders'] + $query))) ?>"><?php View::partial('icon', ['name' => 'download']); ?> Xuất CSV</a><?php endif; ?></div></div>
 <div class="table-responsive"><table class="admin-table ops-table"><thead><tr><th>Đơn hàng</th><th>Khách hàng</th><th>Giao hàng</th><th class="numeric">Tổng tiền</th><th>Tình trạng</th><th></th></tr></thead><tbody>
 <?php foreach ($rows as $r):
     $ordBadge = !empty($r['returned_at']) ? 'status-warning' : match ($r['order_status']) {

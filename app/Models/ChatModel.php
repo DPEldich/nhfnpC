@@ -7,9 +7,28 @@ use App\Core\Database;
 
 final class ChatModel
 {
-    public static function allConversations(): array
+    public static function allConversations(?string $filter = null): array
     {
+        if ($filter === 'unassigned') {
+            return Database::fetchAll(
+                "SELECT * FROM chat_conversations
+                 WHERE status = 'open' AND assigned_staff_id IS NULL
+                 ORDER BY COALESCE(last_message_at, created_at) DESC, id DESC"
+            );
+        }
         return Database::fetchAll('SELECT * FROM chat_conversations ORDER BY COALESCE(last_message_at, created_at) DESC, id DESC');
+    }
+
+    public static function countAll(): int
+    {
+        return (int) Database::fetchValue('SELECT COUNT(*) FROM chat_conversations');
+    }
+
+    public static function countOpenUnassigned(): int
+    {
+        return (int) Database::fetchValue(
+            "SELECT COUNT(*) FROM chat_conversations WHERE status = 'open' AND assigned_staff_id IS NULL"
+        );
     }
 
     public static function findConversation(int $id, bool $forUpdate = false): ?array

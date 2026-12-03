@@ -330,4 +330,179 @@ final class InventoryModel
         $row['total_amount'] = floor($f) == $f ? (int) $f : $f;
         return $row;
     }
+
+    /**
+     * Counts active sellable SKUs (including dynamic prebuilt PCs) with available stock in [$min, $max].
+     */
+    public static function countSellableLowStock(int $min = 1, int $max = 5): int
+    {
+        $min = max(0, $min);
+        $max = max($min, $max);
+        $q = self::sellableStockQuery('', 'low', '', $min, $max);
+        return (int) Database::fetchValue(
+            "SELECT COUNT(*) {$q['from']} {$q['where']}",
+            $q['params']
+        );
+    }
+
+    /**
+     * Lists active sellable SKUs sorted stably by available quantity ASC then SKU ASC.
+     */
+    public static function sellableStockPaginated(
+        string $search = '',
+        string $stockFilter = '',
+        string $productType = '',
+        int $min = 1,
+        int $max = 5,
+        int $page = 1,
+        int $perPage = 25
+    ): array {
+        $perPage = max(1, min(500, $perPage));
+        $page = max(1, $page);
+        $q = self::sellableStockQuery($search, $stockFilter, $productType, $min, $max);
+        $total = (int) Database::fetchValue(
+            "SELECT COUNT(*) {$q['from']} {$q['where']}",
+            $q['params']
+        );
+        $totalPages = max(1, (int) ceil($total / $perPage));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $perPage;
+        $rows = $total === 0 ? [] : Database::fetchAll(
+            "SELECT {$q['select']} {$q['from']} {$q['where']}
+             ORDER BY available_qty ASC, pv.sku ASC, pv.id ASC
+             LIMIT {$perPage} OFFSET {$offset}",
+            $q['params']
+        );
+        return [
+            'rows' => array_map(self::normalizeStockRow(...), $rows),
+            'page' => $page,
+            'per_page' => $perPage,
+            'total' => $total,
+            'total_pages' => $totalPages,
+        ];
+    }
+
+    /**
+     * Returns a prepared statement streaming all matching sellable stock rows without pagination.
+     */
+    public static function sellableStockStatement(
+        string $search = '',
+        string $stockFilter = '',
+        string $productType = '',
+        int $min = 1,
+        int $max = 5
+    ): \PDOStatement {
+        $q = self::sellableStockQuery($search, $stockFilter, $productType, $min, $max);
+        return Database::statement(
+            "SELECT {$q['select']} {$q['from']} {$q['where']}
+             ORDER BY available_qty ASC, pv.sku ASC, pv.id ASC",
+            $q['params']
+        );
+    }
+
+    public static function normalizeStockRow(array $row): array
+    {
+        return [
+            'variant_id' => (int) $row['variant_id'],
+            'product_id' => (int) $row['product_id'],
+            'sku' => (string) $row['sku'],
+            'product_name' => (string) $row['product_name'],
+            'variant_name' => (string) ($row['variant_name'] ?? ''),
+            'product_type' => (string) $row['product_type'],
+            'category_name' => (string) ($row['category_name'] ?? ''),
+            'brand_name' => (string) ($row['brand_name'] ?? ''),
+            'raw_stock_qty' => (int) $row['raw_stock_qty'],
+            'available_qty' => max(0, (int) $row['available_qty']),
+            'bom_count' => (int) ($row['bom_count'] ?? 0),
+        ];
+    }
+
+    private static function sellableStockQuery(
+        string $search,
+        string $stockFilter,
+        string $productType,
+        int $min,
+        int $max
+    ): array {
+        $availExpr = "CAST((CASE
+            WHEN p.product_type = 'prebuilt_pc' THEN COALESCE(bom.buildable_qty, 0)
+            ELSE GREATEST(0, pv.stock_quantity)
+        END) AS SIGNED)";
+
+        $select = "pv.id AS variant_id,
+            p.id AS product_id,
+            pv.sku,
+            p.name AS product_name,
+            pv.variant_name,
+            p.product_type,
+            c.name AS category_name,
+            b.name AS brand_name,
+            pv.stock_quantity AS raw_stock_qty,
+            COALESCE(bom.component_count, 0) AS bom_count,
+            {$availExpr} AS available_qty";
+
+        $from = "FROM product_variants pv
+            JOIN products p ON p.id = pv.product_id
+            LEFT JOIN categories c ON c.id = p.category_id
+            LEFT JOIN brands b ON b.id = p.brand_id
+            LEFT JOIN (
+                SELECT
+                    pbi.prebuilt_variant_id,
+                    COUNT(*) AS component_count,
+                    MIN(
+                        CASE
+                            WHEN cp.deleted_at IS NULL
+                                 AND cp.is_active = 1
+                                 AND cpv.is_active = 1
+                                 AND cp.product_type = 'component'
+                                 AND pbi.quantity > 0
+                            THEN FLOOR(GREATEST(0, cpv.stock_quantity) / pbi.quantity)
+                            ELSE 0
+                        END
+                    ) AS buildable_qty
+                FROM pc_prebuilt_items pbi
+                JOIN product_variants cpv ON cpv.id = pbi.component_variant_id
+                JOIN products cp ON cp.id = cpv.product_id
+                GROUP BY pbi.prebuilt_variant_id
+            ) bom ON bom.prebuilt_variant_id = pv.id";
+
+        $where = [
+            'p.deleted_at IS NULL',
+            'p.is_active = 1',
+            'pv.is_active = 1',
+            "NOT (LOWER(COALESCE(b.slug, '')) = 'ttgshop' OR LOWER(COALESCE(b.name, '')) = 'ttgshop' OR UPPER(pv.sku) LIKE 'TTG-%')",
+        ];
+        $params = [];
+
+        $search = trim($search);
+        if ($search !== '') {
+            $like = '%' . addcslashes($search, '\\%_') . '%';
+            $where[] = '(pv.sku LIKE ? OR p.name LIKE ? OR pv.variant_name LIKE ?)';
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+        }
+
+        if ($productType !== '') {
+            $where[] = 'p.product_type = ?';
+            $params[] = $productType;
+        }
+
+        if ($stockFilter === 'low') {
+            $where[] = "{$availExpr} BETWEEN ? AND ?";
+            $params[] = max(0, $min);
+            $params[] = max($min, $max);
+        } elseif ($stockFilter === 'out') {
+            $where[] = "{$availExpr} <= 0";
+        } elseif ($stockFilter === 'in') {
+            $where[] = "{$availExpr} > 0";
+        }
+
+        return [
+            'select' => $select,
+            'from' => $from,
+            'where' => 'WHERE ' . implode(' AND ', $where),
+            'params' => $params,
+        ];
+    }
 }

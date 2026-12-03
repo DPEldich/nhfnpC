@@ -5,7 +5,7 @@ namespace App\Controllers\Admin;
 
 use App\Core\{Csrf, Request, Response, View};
 use App\Models\{OrderModel, WarrantyModel};
-use App\Services\{AdminAccess, AdminReports};
+use App\Services\{AdminAccess, AdminReports, OperationalQueues};
 use DateTimeImmutable;
 use DomainException;
 
@@ -30,6 +30,7 @@ final class DashboardController
         unset($_SESSION['admin_flash']);
         View::render('admin/dashboard', $page + $filters + AdminReports::finance($date, $period) + [
             'customers' => AdminReports::ranking($from, $to, $sort), 'periods' => AdminReports::PERIODS,
+            'queues' => OperationalQueues::forRole($page['user']['role']),
             'filters' => $filters, 'eventToken' => bin2hex(random_bytes(16)), 'pageScripts' => ['vendor/chartjs/chart.umd.min.js', 'js/admin/dashboard.js'],
         ] + compact('pending', 'open', 'error', 'flash'), 'admin');
     }

@@ -16,19 +16,7 @@ final class SerialModel
     {
         $perPage = max(1, min(200, $perPage));
         $page = max(1, $page);
-        $where = [];
-        $params = [];
-        if ($status !== '') {
-            $where[] = 'ps.status = ?';
-            $params[] = $status;
-        }
-        $q = trim($query);
-        if ($q !== '') {
-            $like = '%' . strtr(mb_strtolower($q, 'UTF-8'), ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']) . '%';
-            $where[] = "LOWER(CONCAT_WS(' ', ps.serial_code, pv.sku)) LIKE ? ESCAPE '\\\\'";
-            $params[] = $like;
-        }
-        $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
+        [$whereSql, $params] = self::browseWhere($status, $query);
         $fromSql = 'FROM product_serials ps JOIN product_variants pv ON pv.id = ps.variant_id';
         $total = (int) Database::fetchValue("SELECT COUNT(*) {$fromSql} {$whereSql}", $params);
         $totalPages = max(1, (int) ceil($total / $perPage));
@@ -45,6 +33,41 @@ final class SerialModel
             'total' => $total,
             'total_pages' => $totalPages,
         ];
+    }
+
+    public static function browseStatement(string $status = '', string $query = ''): \PDOStatement
+    {
+        [$whereSql, $params] = self::browseWhere($status, $query);
+        return Database::statement(
+            "SELECT ps.*, pv.sku, p.name AS product_name
+             FROM product_serials ps
+             JOIN product_variants pv ON pv.id = ps.variant_id
+             LEFT JOIN products p ON p.id = pv.product_id
+             {$whereSql}
+             ORDER BY ps.id ASC",
+            $params
+        );
+    }
+
+    /**
+     * @return array{0: string, 1: array<int, string>}
+     */
+    private static function browseWhere(string $status, string $query): array
+    {
+        $where = [];
+        $params = [];
+        if ($status !== '') {
+            $where[] = 'ps.status = ?';
+            $params[] = $status;
+        }
+        $q = trim($query);
+        if ($q !== '') {
+            $like = '%' . strtr(mb_strtolower($q, 'UTF-8'), ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']) . '%';
+            $where[] = "LOWER(CONCAT_WS(' ', ps.serial_code, pv.sku)) LIKE ? ESCAPE '\\\\'";
+            $params[] = $like;
+        }
+        $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
+        return [$whereSql, $params];
     }
 
     public static function inStock(): array

@@ -71,11 +71,37 @@ foreach ($questions as $qRow) {
 </article>
 <?php endforeach; ?>
 </section>
-<?php else: ?>
-<div class="desk-chat" data-version="<?= e($version) ?>" data-poll="<?= e(url($base.'?tab=chat&poll=1&id='.($chat['id'] ?? 0))) ?>">
-<section class="retail-panel"><h2>Hội thoại</h2><?php foreach ($chats as $c): ?><a class="thread-link" href="<?= e(url($base.'?tab=chat&id='.$c['id'])) ?>" <?= $c['id']===($chat['id'] ?? null)?'aria-current="page"':'' ?>><strong><?= e($people[$c['customer_id']]['full_name'] ?? $c['guest_name']) ?></strong><small><?= e($c['status']==='closed'?'Đã đóng':($people[$c['assigned_staff_id']]['full_name'] ?? 'Chờ tiếp nhận')) ?></small></a><?php endforeach; ?></section>
+<?php else:
+$chatQuery = static function (array $extra = []) use ($base, $filter): string {
+    $params = ['tab' => 'chat'];
+    if ($filter !== '') $params['filter'] = $filter;
+    return url($base . '?' . http_build_query($params + $extra));
+};
+$pollUrl = $chatQuery(['poll' => 1, 'id' => $chat['id'] ?? 0]);
+$inFilteredList = $chat ? isset(array_column($chats, null, 'id')[$chat['id']]) : false;
+?>
+<div class="desk-chat" data-version="<?= e($version) ?>" data-poll="<?= e($pollUrl) ?>">
+<section class="retail-panel"><h2>Hội thoại</h2>
+<nav class="chat-filter-bar" aria-label="Lọc hội thoại">
+    <a class="chat-filter-pill" href="<?= e(url($base . '?tab=chat')) ?>" <?= $filter === '' ? 'aria-current="page"' : '' ?>>Tất cả <span class="status-pill status-neutral"><?= e($chatTotalCount) ?></span></a>
+    <a class="chat-filter-pill" href="<?= e(url($base . '?tab=chat&filter=unassigned')) ?>" <?= $filter === 'unassigned' ? 'aria-current="page"' : '' ?>>Chờ tiếp nhận <span class="status-pill <?= $chatUnassignedCount > 0 ? 'status-warning' : 'status-neutral' ?>"><?= e($chatUnassignedCount) ?></span></a>
+</nav>
+<?php if (!$chats): ?>
+    <p class="empty-state"><?= e($filter === 'unassigned' ? 'Không có hội thoại nào đang chờ tiếp nhận.' : 'Chưa có hội thoại nào.') ?></p>
+<?php endif; ?>
+<?php foreach ($chats as $c): ?><a class="thread-link" href="<?= e($chatQuery(['id' => $c['id']])) ?>" <?= $c['id']===($chat['id'] ?? null)?'aria-current="page"':'' ?>><strong><?= e($people[$c['customer_id']]['full_name'] ?? $c['guest_name']) ?></strong><small><?= e($c['status']==='closed'?'Đã đóng':($people[$c['assigned_staff_id']]['full_name'] ?? 'Chờ tiếp nhận')) ?></small></a><?php endforeach; ?>
+<?php if ($chat && !$inFilteredList): ?>
+    <div class="chat-selection-note">
+        <span>Đang mở hội thoại #<?= e($chat['id']) ?> (đã rời hàng chờ chưa nhận).</span>
+        <a href="<?= e(url($base . '?tab=chat&id=' . $chat['id'])) ?>">Xem trong Tất cả ›</a>
+    </div>
+<?php endif; ?>
+</section>
 <?php if ($chat): $person=$people[$chat['customer_id']] ?? []; $own=$chat['assigned_staff_id']===$user['id']; ?>
 <section class="retail-panel"><h2><?= e($person['full_name'] ?? $chat['guest_name']) ?></h2><div class="desk-messages" role="log" aria-label="Tin nhắn"><?php foreach ($messages as $m): ?><p class="<?= $m['sender_type']==='staff'?'outgoing':'' ?>"><span><?= e($m['message']) ?></span><small><?= e(format_datetime($m['created_at'])) ?></small></p><?php endforeach; ?></div>
-<?php if ($chat['status']==='open'): ?><form method="post" class="desk-form" action="<?= e(url($base.'?tab=chat&id='.$chat['id'])) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= e($chat['id']) ?>">
+<?php if ($chat['status']==='open'): ?><form method="post" class="desk-form" action="<?= e($chatQuery(['id' => $chat['id']])) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= e($chat['id']) ?>"><input type="hidden" name="filter" value="<?= e($filter) ?>">
 <?php if (!$chat['assigned_staff_id']): ?><button class="btn-apple" name="action" value="assign">Nhận hội thoại</button><?php elseif ($own): ?><label>Tin nhắn<textarea class="form-control" rows="2" name="text" required maxlength="1000"></textarea></label><div><button class="btn-apple" name="action" value="send">Gửi tin</button> <button class="subtle-button danger-outline-btn" name="action" value="close" formnovalidate>Đóng hội thoại</button></div><?php else: ?><p>Đang do <?= e($people[$chat['assigned_staff_id']]['full_name']) ?> phụ trách.</p><?php endif; ?></form><?php else: ?><p>Hội thoại đã đóng.</p><?php endif; ?></section>
-<aside class="retail-panel"><h2>Hồ sơ khách</h2><dl><?php foreach (['Họ tên'=>$person['full_name'] ?? $chat['guest_name'],'Điện thoại'=>$person['phone'] ?? $chat['guest_phone'],'Email'=>$person['email'] ?? null] as $label=>$val): ?><dt><?= e($label) ?></dt><dd><?= e($val ?: 'Chưa cung cấp') ?></dd><?php endforeach; ?></dl></aside><?php endif; ?></div><?php endif; ?>
+<aside class="retail-panel"><h2>Hồ sơ khách</h2><dl><?php foreach (['Họ tên'=>$person['full_name'] ?? $chat['guest_name'],'Điện thoại'=>$person['phone'] ?? $chat['guest_phone'],'Email'=>$person['email'] ?? null] as $label=>$val): ?><dt><?= e($label) ?></dt><dd><?= e($val ?: 'Chưa cung cấp') ?></dd><?php endforeach; ?></dl></aside>
+<?php else: ?>
+<section class="retail-panel chat-empty-pane"><p class="empty-state">Chọn một hội thoại hoặc chuyển sang bộ lọc Tất cả để xem chi tiết.</p></section>
+<?php endif; ?></div><?php endif; ?>

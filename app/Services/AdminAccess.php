@@ -11,6 +11,8 @@ final class AdminAccess
     private const PAGES = [
         'Tổng quan' => [
             'index' => ['Bảng điều khiển', 'grid', ['ADMIN', 'QLY']],
+            'staff' => ['Bàn làm việc', 'grid', ['NV']],
+            'sales-report' => ['Báo cáo bán hàng', 'bar-chart', ['ADMIN', 'QLY']],
         ],
         'Bán hàng' => [
             'orders' => ['Đơn hàng', 'bag', ['ADMIN', 'QLY', 'NV']],
@@ -42,9 +44,19 @@ final class AdminAccess
         return $groups;
     }
 
+    public static function canAccess(string $role, string $key): bool
+    {
+        foreach (self::PAGES as $pages) {
+            if (isset($pages[$key])) {
+                return in_array($role, $pages[$key][2], true);
+            }
+        }
+        return false;
+    }
+
     public static function home(string $role): string
     {
-        return 'admin/' . (['NV' => 'pos', 'NCC' => 'ncc-portal'][$role] ?? 'index') . '.php';
+        return 'admin/' . (['NV' => 'staff', 'NCC' => 'ncc-portal'][$role] ?? 'index') . '.php';
     }
 
     public static function current(): ?array

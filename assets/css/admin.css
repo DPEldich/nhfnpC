@@ -103,11 +103,47 @@
 .login-card .reveal { position: absolute; top: 0; right: 5px; border: 0; background: none; color: var(--accent-link); min-width: 44px; min-height: 44px; font-size: 13px; font-weight: 500; }
 .login-card .btn-apple { width: 100%; margin: 22px 0 6px; }
 .back-store { font-size: 13px; }
+.panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ops-queue-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ops-queue-grid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ops-queue-grid[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ops-queue-section { margin: 0 0 24px; }
+.ops-section-title { margin: 0 0 14px; font-size: clamp(19px, 1.5vw, 21px); font-weight: 600; letter-spacing: -.02em; line-height: 1.25; color: var(--text-primary); }
+.ops-tile {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 20px; min-width: 0; min-height: 124px;
+  padding: 20px 22px; border-radius: 18px; border: 1px solid var(--border-hairline); background: var(--bg-secondary);
+  color: var(--text-primary); text-decoration: none; transition: background-color .16s ease, border-color .16s ease;
+}
+.ops-tile:hover { background: var(--bg-elevated); border-color: var(--border-input); color: var(--text-primary); }
+.ops-tile:focus-visible { outline: 3px solid var(--accent-link); outline-offset: 2px; }
+.ops-tile .staff-tile-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.ops-tile .staff-tile-icon {
+  width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none;
+  background: var(--active-tint-bg); color: var(--active-tint-text);
+}
+.ops-tile .staff-tile-icon .icon { width: 17px; height: 17px; }
+.ops-tile .staff-tile-title { min-width: 0; font-size: 14.5px; font-weight: 600; line-height: 1.35; color: var(--text-primary); overflow-wrap: break-word; }
+.ops-tile .staff-tile-chevron { display: inline-grid; place-items: center; flex: none; color: var(--text-secondary); transition: color .16s ease, transform .16s ease; }
+.ops-tile .staff-tile-chevron .icon { width: 15px; height: 15px; }
+.ops-tile:hover .staff-tile-chevron { color: var(--accent-link); transform: translateX(2px); }
+.ops-tile .staff-tile-count {
+  display: block; font-size: clamp(28px, 2.3vw, 36px); font-weight: 700; line-height: 1.08;
+  letter-spacing: -.03em; text-align: left; font-variant-numeric: tabular-nums; color: var(--text-primary);
+}
+.ops-tile .staff-tile-count.is-zero { color: var(--text-secondary); }
+.sales-report-table tfoot th { background: var(--bg-secondary); font-weight: 700; color: var(--text-primary); border-top: 2px solid var(--border-input); }
+.sales-loss { color: var(--badge-danger-text); }
+.sales-definitions { display: grid; grid-template-columns: minmax(160px, 210px) minmax(0, 1fr); gap: 12px 24px; margin: 0; padding: 0 24px 24px; font-size: 13.5px; line-height: 1.55; }
+.sales-definitions dt { font-weight: 600; color: var(--text-primary); }
+.sales-definitions dd { margin: 0; color: var(--text-secondary); }
 @media (min-width: 992px) {
   .admin-sidebar { position: fixed; inset: 0 auto 0 0; width: 256px; }
   .admin-pane { margin-left: 256px; }
 }
-@media (max-width: 1199px) { .kpi-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 1199px) {
+  .kpi-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ops-queue-grid[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+}
 @media (max-width: 767px) {
   .admin-topbar { flex-wrap: nowrap; gap: 6px; min-height: 56px; padding: 6px 12px; }
   .admin-crumb { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -121,6 +157,12 @@
   .kpi { padding: 13px 12px; }
   .kpi strong { font-size: 19px; }
   .panel-heading { padding: 18px 14px; }
+  .ops-queue-section { margin-bottom: 18px; }
+  .ops-section-title { margin-bottom: 12px; }
+  .ops-queue-grid, .ops-queue-grid[data-count="2"], .ops-queue-grid[data-count="4"] { grid-template-columns: 1fr; gap: 10px; }
+  .ops-tile { gap: 14px; min-height: 96px; padding: 16px 18px; }
+  .sales-definitions { grid-template-columns: 1fr; padding: 0 14px 18px; gap: 6px; }
+  .sales-definitions dd { margin-bottom: 10px; }
   .chart-meta { margin-inline: 14px; }
   .chart-area { height: 205px; margin-inline: 10px; }
   .segments button { min-height: 44px; }

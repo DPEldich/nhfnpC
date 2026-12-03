@@ -53,6 +53,12 @@
     const url = new URL(location.href);
     url.searchParams.set('sort', ranking.elements.sort.value);
     history.replaceState(null, '', url);
+    const exportRanking = document.querySelector('[data-export-ranking]');
+    if (exportRanking) {
+      const exportUrl = new URL(exportRanking.href);
+      exportUrl.searchParams.set('sort', ranking.elements.sort.value);
+      exportRanking.href = exportUrl.toString();
+    }
   });
   const flash = document.querySelector('[data-flash]');
   if (flash) {

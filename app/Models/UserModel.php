@@ -29,6 +29,34 @@ final class UserModel
         return array_map(self::normalizeUser(...), Database::fetchAll($sql));
     }
 
+    public static function searchByRole(string $roleCode, string $query = '', string $status = ''): array
+    {
+        $where = ['r.code = ?'];
+        $params = [$roleCode];
+        if ($status === 'deleted') {
+            $where[] = 'u.deleted_at IS NOT NULL';
+        } elseif ($status === 'active' || $status === 'blocked') {
+            $where[] = 'u.deleted_at IS NULL AND u.status = ?';
+            $params[] = $status;
+        } else {
+            $where[] = 'u.deleted_at IS NULL';
+        }
+
+        $q = trim($query);
+        if ($q !== '') {
+            $like = '%' . strtr(mb_strtolower($q, 'UTF-8'), ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']) . '%';
+            $where[] = "(LOWER(u.full_name) LIKE ? ESCAPE '\\\\' OR LOWER(u.email) LIKE ? ESCAPE '\\\\' OR LOWER(COALESCE(u.phone, '')) LIKE ? ESCAPE '\\\\')";
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+        }
+
+        $sql = 'SELECT u.* FROM users u JOIN roles r ON r.id = u.role_id WHERE '
+            . implode(' AND ', $where)
+            . ' ORDER BY u.id ASC';
+        return array_map(self::normalizeUser(...), Database::fetchAll($sql, $params));
+    }
+
     public static function namesMap(): array
     {
         $rows = Database::fetchAll('SELECT id, full_name FROM users');

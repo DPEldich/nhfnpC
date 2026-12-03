@@ -36,24 +36,43 @@ final class UserManagement
         });
     }
 
-    public static function apply(int $actorId, string $action, array $form): void
+    public static function apply(int $actorId, string $action, array $form, ?string $requiredRoleCode = null): ?array
     {
-        Database::transaction(static function () use ($actorId, $action, $form): void {
+        return Database::transaction(static function () use ($actorId, $action, $form, $requiredRoleCode): ?array {
             $roles = UserModel::roles();
             $actor = UserModel::findById($actorId);
             if (!$actor || !empty($actor['deleted_at']) || $actor['status'] !== 'active') {
                 throw new DomainException('Tài khoản không còn quyền truy cập.');
             }
             $who = $actor['role'];
-            if ($action === 'supplier' && in_array($who, ['ADMIN', 'QLY'], true)) {
+            if ($action === 'supplier' && $requiredRoleCode === null && in_array($who, ['ADMIN', 'QLY'], true)) {
                 self::createSupplier($form, $actorId);
-                return;
+                return null;
+            }
+            $scopedRoleId = null;
+            if ($requiredRoleCode !== null) {
+                $scopedRoleId = UserModel::roleIdByCode($requiredRoleCode);
+                if (!$scopedRoleId) {
+                    throw new DomainException('Vai trò quản lý không hợp lệ.');
+                }
+                if ($action === 'supplier') {
+                    throw new DomainException('Thao tác không thuộc phạm vi quản lý nhân viên.');
+                }
+                if ($action === 'create') {
+                    if (isset($form['role_id']) && $form['role_id'] !== '' && (int) $form['role_id'] !== $scopedRoleId) {
+                        throw new DomainException('Tab Nhân viên chỉ cho phép tạo tài khoản vai trò ' . $requiredRoleCode . '.');
+                    }
+                    $form['role_id'] = (string) $scopedRoleId;
+                }
             }
             $target = $action === 'create' ? null : UserModel::findById((int) ($form['id'] ?? 0), true);
             $expectedRev = null;
             if ($action !== 'create') {
                 if (!$target || !empty($target['deleted_at'])) {
                     throw new DomainException('Không tìm thấy tài khoản đang quản lý.');
+                }
+                if ($requiredRoleCode !== null && ($roles[$target['role_id']]['code'] ?? '') !== $requiredRoleCode) {
+                    throw new DomainException('Thao tác trên tab Nhân viên chỉ áp dụng cho tài khoản vai trò ' . $requiredRoleCode . '.');
                 }
                 $rev = filter_var($form['revision'] ?? null, FILTER_VALIDATE_INT);
                 if ($rev === false || (int) $target['revision'] !== $rev) {
@@ -66,6 +85,12 @@ final class UserManagement
                 throw new DomainException('Bạn không có quyền thực hiện thao tác với vai trò này.');
             }
             if ($action === 'create' || $action === 'edit') {
+                if ($action === 'edit' && $requiredRoleCode !== null) {
+                    if (isset($form['role_id']) && $form['role_id'] !== '' && (int) $form['role_id'] !== $scopedRoleId) {
+                        throw new DomainException('Không thể chuyển đổi vai trò khỏi ' . $requiredRoleCode . ' trong tab Nhân viên.');
+                    }
+                    $form['role_id'] = (string) $scopedRoleId;
+                }
                 $newRole = $roles[(int) ($form['role_id'] ?? 0)] ?? null;
                 if (!$newRole || !self::allowed($who, $action, $newRole)) {
                     throw new DomainException('Vai trò được chọn vượt quyền quản lý.');
@@ -73,12 +98,12 @@ final class UserManagement
                 if ($target && SupplierModel::userLinked($target['id']) && $newRole['code'] !== 'NCC') {
                     throw new DomainException('Tài khoản đã liên kết với đối tác cần giữ vai trò NCC.');
                 }
-                self::saveUser($form, $newRole['id'], $action === 'edit' ? $target : null, $expectedRev);
-                return;
+                $saved = self::saveUser($form, $newRole['id'], $action === 'edit' ? $target : null, $expectedRev);
+                return ['action' => $action, 'user' => $saved];
             }
             if ($action === 'delete') {
                 UserModel::softDelete($target['id'], $expectedRev);
-                return;
+                return ['action' => 'delete', 'user' => $target];
             }
             if (!in_array($action, ['block', 'unblock'], true)) {
                 throw new DomainException('Thao tác không hợp lệ.');
@@ -92,6 +117,7 @@ final class UserManagement
                 throw new DomainException('Nhập lý do khóa từ 1 đến 255 ký tự.');
             }
             UserModel::setStatus($target['id'], $block ? 'blocked' : 'active', $block ? $actorId : null, $block ? $reason : null, $expectedRev);
+            return ['action' => $action, 'user' => UserModel::findById($target['id']) ?? $target];
         });
     }
 

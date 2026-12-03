@@ -26,13 +26,30 @@ final class PosController
         try {
             if (Request::post('action') === 'estimate') {
                 $q = CounterSale::quote($_POST, true);
-                Response::ok(['total' => $q['total_amount'], 'discount' => $q['discount_amount']]);
+                Response::ok([
+                    'subtotal' => $q['subtotal'],
+                    'total' => $q['total_amount'],
+                    'discount' => $q['discount_amount'],
+                    'promotion_name' => $q['promotion']['name'] ?? null,
+                    'buyer_role' => $q['buyer']['role'],
+                    'buyer_is_guest' => $q['buyer']['id'] === null,
+                ]);
             }
             if (Request::post('action') === 'preview') {
                 $q = CounterSale::quote($_POST);
                 $token = bin2hex(random_bytes(16));
                 $_SESSION['pos_preview'] = ['token' => $token, 'input' => $_POST, 'hash' => hash('sha256', serialize($q))];
-                Response::ok(['total' => $q['total_amount'], 'discount' => $q['discount_amount'], 'change' => $q['change'], 'token' => $token, 'items' => $q['items']]);
+                Response::ok([
+                    'subtotal' => $q['subtotal'],
+                    'total' => $q['total_amount'],
+                    'discount' => $q['discount_amount'],
+                    'change' => $q['change'],
+                    'token' => $token,
+                    'items' => $q['items'],
+                    'promotion_name' => $q['promotion']['name'] ?? null,
+                    'buyer_role' => $q['buyer']['role'],
+                    'buyer_is_guest' => $q['buyer']['id'] === null,
+                ]);
             }
             $preview = $_SESSION['pos_preview'] ?? null;
             if (!$preview || $preview['token'] !== Request::post('token')) throw new DomainException('Xem trước hóa đơn lần nữa.');
