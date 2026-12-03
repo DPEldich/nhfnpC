@@ -93,6 +93,19 @@
 .order-table a { min-height: 44px; display: inline-flex; align-items: center; }
 .invoice-total { max-width: 360px; margin-left: auto; }
 .invoice-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.quote-heading { align-items: flex-start; margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--border-hairline); }
+.quote-meta { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.quote-meta strong, .quote-meta small { display: block; }
+.quote-meta strong { font-size: 16px; }
+@media (min-width: 768px) {
+  .quote-meta { max-width: 48%; text-align: right; }
+}
+.quote-empty-note { margin: 18px 0 0; color: var(--text-secondary); }
+.quote-slot-label { display: block; color: var(--text-secondary); font-weight: 500; font-size: 12px; }
+.quote-product-name { display: block; font-weight: 600; }
+.quote-status-badge { margin-top: 6px; }
+.quote-sku-cell { overflow-wrap: anywhere; }
+.quote-warranty-cell, .quote-money-cell, .quote-qty-col { white-space: nowrap; }
 @media (max-width: 767px) {
   .purchase-grid { display: flex; flex-direction: column; gap: 20px; }
   .purchase-grid > * { width: 100%; }
@@ -109,11 +122,172 @@
   .line-price { grid-column: 2; }
   .purchase-crumb, .purchase-crumb a { min-height: 44px; align-content: center; }
   .invoice .order-table { min-width: 540px; }
+  .invoice .quote-table { min-width: 600px; }
 }
 @media print {
+  @page pc-quote { size: A4; margin: 12mm; background: #fff; }
   .invoice-page { max-width: none; margin: 0; padding: 0; }
   .invoice { border: 0; padding: 0; margin: 0; }
   .invoice .order-table { min-width: 0; --bs-table-color: #111; --bs-table-border-color: #ddd; }
   .invoice .order-table :is(td,th) { padding: 4px; font-size: 10pt; }
   .invoice :is(h1,h2,h3,small,dt,dd,p) { color: #111; }
+
+  html[data-bs-theme]:has(.quote-page),
+  html:has(.quote-page),
+  body:has(.quote-page) {
+    page: pc-quote;
+    color-scheme: light !important;
+    background: #fff !important;
+    color: #111 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    --bg-canvas: #fff;
+    --bg-surface: #fff;
+    --bg-secondary: #f5f5f7;
+    --text-primary: #111;
+    --text-secondary: #444;
+    --border-hairline: #d4d4d8;
+    --border-input: #bbb;
+    --bs-body-bg: #fff;
+    --bs-body-color: #111;
+  }
+  .quote-page {
+    page: pc-quote;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .quote-page .quote-document {
+    width: 100%;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .quote-page .quote-document :is(h1,h2,h3,p,small,strong,span,dt,dd,th,td,time) {
+    color: #111 !important;
+  }
+  .quote-page .quote-heading {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #ccc;
+    break-inside: avoid;
+    break-after: avoid;
+  }
+  .quote-page .invoice-brand {
+    font-size: 12pt;
+    line-height: 1.1;
+    margin: 0 0 2px;
+  }
+  .quote-page .quote-heading h1 {
+    font-size: 17pt;
+    line-height: 1.15;
+    margin: 0;
+  }
+  .quote-page .quote-meta {
+    flex: 0 1 48%;
+    max-width: 48%;
+    text-align: right;
+    line-height: 1.25;
+  }
+  .quote-page .quote-meta strong {
+    font-size: 10pt;
+    line-height: 1.25;
+  }
+  .quote-page .quote-meta small {
+    font-size: 8.5pt;
+    line-height: 1.25;
+    color: #444 !important;
+  }
+  .quote-page .table-responsive {
+    width: 100% !important;
+    max-width: none !important;
+    overflow: visible !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+  .quote-page .scroll-hint {
+    display: none !important;
+  }
+  .quote-page .quote-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 0 8px;
+    border-collapse: collapse;
+    --bs-table-bg: transparent;
+    --bs-table-color: #111;
+    --bs-table-border-color: #dcdce0;
+  }
+  .quote-page .quote-table :is(th, td) {
+    padding: 4px 5px;
+    font-size: 9pt;
+    line-height: 1.25;
+    background: transparent !important;
+    color: #111 !important;
+  }
+  .quote-page .quote-table thead th {
+    padding: 5px;
+    font-size: 8.5pt;
+    border-bottom: 1.5px solid #999;
+  }
+  .quote-page .quote-table tbody tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .quote-page .quote-slot-label {
+    font-size: 7.5pt;
+    line-height: 1.15;
+    color: #555 !important;
+  }
+  .quote-page .quote-product-name {
+    font-size: 9pt;
+    line-height: 1.22;
+  }
+  .quote-page .quote-table tbody th small:not(.quote-slot-label) {
+    font-size: 8pt;
+    line-height: 1.2;
+    color: #444 !important;
+  }
+  .quote-page .quote-sku-cell {
+    width: 21%;
+  }
+  .quote-page .quote-warranty-cell,
+  .quote-page .quote-money-cell,
+  .quote-page .quote-qty-col {
+    width: 1%;
+    white-space: nowrap;
+  }
+  .quote-page .status-pill.quote-status-badge {
+    margin-top: 2px;
+    padding: 1px 6px;
+    font-size: 7.5pt;
+    line-height: 1.2;
+    color: #111 !important;
+    background: #f2f2f2 !important;
+    border: 1px solid #bbb;
+  }
+  .quote-page .invoice-total {
+    max-width: 280px;
+    margin: 8px 0 0 auto;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .quote-page .order-totals > div {
+    margin: 3px 0;
+    font-size: 9pt;
+    line-height: 1.25;
+  }
+  .quote-page .order-totals .grand-total {
+    margin-top: 5px;
+    padding-top: 5px;
+    font-size: 11.5pt;
+    border-top: 1.5px solid #999;
+  }
 }

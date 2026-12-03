@@ -16,3 +16,10 @@ for (const form of document.querySelectorAll('[data-multiple]')) {
   }
   form.querySelector('[data-add-line]').onclick=add; add();
 }
+const traceForm = document.querySelector('.trace-lookup-form');
+if (traceForm) {
+  traceForm.addEventListener('submit', () => {
+    const input = traceForm.querySelector('input[name="serial"]');
+    if (input) input.value = input.value.trim();
+  });
+}

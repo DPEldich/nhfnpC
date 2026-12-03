@@ -267,6 +267,33 @@ final class WarrantyModel
         );
     }
 
+    public static function logsForClaimIds(array $claimIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $claimIds), static fn ($v) => $v > 0)));
+        if (!$ids) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $rows = Database::fetchAll(
+            "SELECT wl.id, wl.warranty_claim_id, wl.actor_id, wl.old_status, wl.new_status, wl.note, wl.created_at,
+                    r.code AS actor_role
+             FROM warranty_logs wl
+             LEFT JOIN users u ON u.id = wl.actor_id
+             LEFT JOIN roles r ON r.id = u.role_id
+             WHERE wl.warranty_claim_id IN ({$in})
+             ORDER BY wl.warranty_claim_id ASC, wl.id ASC",
+            $ids
+        );
+        $grouped = [];
+        foreach ($rows as $row) {
+            $row['id'] = (int) $row['id'];
+            $row['warranty_claim_id'] = (int) $row['warranty_claim_id'];
+            $row['actor_id'] = $row['actor_id'] === null ? null : (int) $row['actor_id'];
+            $grouped[$row['warranty_claim_id']][] = $row;
+        }
+        return $grouped;
+    }
+
     public static function addLog(int $claimId, ?int $actorId, ?string $oldStatus, string $newStatus, ?string $note): void
     {
         Database::execute(

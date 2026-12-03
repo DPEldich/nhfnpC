@@ -3,7 +3,7 @@
 Tài liệu thiết kế CSDL **phiên bản v3** cho đồ án cá nhân bằng **PHP thuần (PDO) + MySQL 8.0.16+ / MariaDB 10.4+ (XAMPP/Laragon)**, đã đồng bộ chặt giữa **ràng buộc ở tầng CSDL** và **quy tắc transaction ở tầng PHP**.
 
 > [!TIP]
-> File SQL tạo đủ **35 bảng + dữ liệu khởi tạo mẫu**: [pc_store_schema.sql](./pc_store_schema.sql) *(chỉ dùng để khởi tạo database trống; nếu nâng cấp database v3 đã có dữ liệu mà giữ nguyên toàn bộ bảng/dữ liệu seed, chạy script bổ sung idempotent [upgrade_pdo_audit_fix.sql](./upgrade_pdo_audit_fix.sql))*.
+> File SQL tạo đủ **35 bảng + dữ liệu khởi tạo mẫu**: [pc_store_schema.sql](./pc_store_schema.sql) *(chỉ dùng để khởi tạo database trống; nếu nâng cấp database v3 đã có dữ liệu mà giữ nguyên toàn bộ bảng/dữ liệu seed, chạy các script bổ sung idempotent [upgrade_pdo_audit_fix.sql](./upgrade_pdo_audit_fix.sql) và [upgrade_serial_reservation_history.sql](./upgrade_serial_reservation_history.sql))*.
 >
 > **Cấu hình bắt buộc trên mỗi kết nối PDO:** Chạy `SET time_zone = '+07:00';` ngay sau `new PDO(...)` để mọi mốc `NOW()`, Flash Sale và báo cáo Thu Chi dùng đúng giờ Việt Nam.
 
@@ -253,12 +253,13 @@ Trong 1 transaction PDO (`SET TRANSACTION ISOLATION LEVEL READ COMMITTED`), khó
    WHERE id = ? AND stock_quantity >= ?;
 
    -- Voi dong ban le (doi thanh order_item_component_id neu la linh kien trong PC)
+   -- Dong thoi noi them su kien {'event':'reserved','order_id':...,'order_item_id':...,'order_item_component_id':...,'at':DB NOW(),'actor_id':...} vao `reservation_history` tren dong da khoa FOR UPDATE
    UPDATE product_serials
-   SET status = 'reserved', order_item_id = ?
+   SET status = 'reserved', order_item_id = ?, reservation_history = ?
    WHERE id = ? AND variant_id = ? AND status = 'in_stock'
      AND order_item_id IS NULL AND order_item_component_id IS NULL;
    ```
-4. Đổi `orders.order_status = 'confirmed'`. *(Chưa lập phiếu xuất kho `inventory_receipts` ở bước này).*
+4. Đổi `orders.order_status = 'confirmed'`. *(Chưa lập phiếu xuất kho `inventory_receipts` ở bước này; cột JSON `product_serials.reservation_history` giữ nguyên `NULL` với dữ liệu seed cũ và chỉ ghi nhận các lần giữ/giải phóng mới theo transaction, được bổ sung an toàn qua [upgrade_serial_reservation_history.sql](./upgrade_serial_reservation_history.sql)).*
 
 #### Mốc 2 — Xuất kho & Bàn giao (Online khi chuyển `confirmed -> shipping/completed`)
 Trong transaction `READ COMMITTED`:
@@ -281,7 +282,7 @@ Trong transaction `READ COMMITTED`:
 Khóa đơn (`SELECT order_status FROM orders WHERE id = ? FOR UPDATE`) và kiểm tra trạng thái hiện tại — **KHÔNG tạo phiếu nhập đảo (`customer_return`)**:
 * **Đã là `cancelled`:** Idempotent — trả kết quả đã xử lý, sửa **0 dòng**.
 * **`pending -> cancelled`:** **Chỉ đổi `order_status = 'cancelled'`** (tuyệt đối **không** cộng `stock_quantity`, không giải phóng serial, không trả quota vì `pending` chưa hề giữ).
-* **`confirmed -> cancelled` (xác nhận chưa có phiếu `order_sale`):** Đổi `order_status = 'cancelled'`, chuyển các serial đang `reserved` về `in_stock` (set `order_item_id = NULL`, `order_item_component_id = NULL`), cộng lại `stock_quantity` từ snapshot `order_items` / `order_item_components`, và trả quota `flash_sale_items.sold_count` + `promotions.used_count` đúng 1 lần trong cùng transaction.
+* **`confirmed -> cancelled` (xác nhận chưa có phiếu `order_sale`):** Đổi `order_status = 'cancelled'`, chuyển các serial đang `reserved` về `in_stock` (set `order_item_id = NULL`, `order_item_component_id = NULL` và nối thêm sự kiện `released` kèm `order_id`, dòng/thành phần, `NOW()` từ DB vào `reservation_history` trong cùng cập nhật có điều kiện trên dòng đã khóa `FOR UPDATE`; hủy lặp lại là idempotent nên không nhân bản lịch sử), cộng lại `stock_quantity` từ snapshot `order_items` / `order_item_components`, và trả quota `flash_sale_items.sold_count` + `promotions.used_count` đúng 1 lần trong cùng transaction.
 
 #### Nhánh B — Trả hàng SAU khi đã xuất kho (Đơn đã có phiếu `order_sale`)
 1. **Bắt buộc khóa & xác thực đúng phiếu xuất bán của cùng đơn trước khi tạo phiếu đảo** (chặn trỏ nhầm `reversal_of_id` sang phiếu `supplier_import` hoặc phiếu đơn khác):

@@ -5,8 +5,13 @@ function checkBuild(parts, items) {
     if (!issues.some(issue => issue.message === message)) issues.push({ level, message });
   };
   const groups = {};
+  let unavailableCount = 0;
   Object.entries(items).forEach(([id, qty]) => {
     const part = parts[id];
+    if (!part) {
+      unavailableCount++;
+      return;
+    }
     (groups[part.slot] ??= []).push({ part, qty });
   });
   const single = slot => groups[slot]?.[0]?.part;
@@ -74,6 +79,8 @@ function checkBuild(parts, items) {
   if ((cpu && cpuW === null) || (gpu && gpuW === null) || (psu && watts === null)) missing();
   if (tdp !== null && watts !== null && watts < tdp + 150)
     report('warning', 'Nguồn ' + watts + ' W thấp hơn mức dự phòng ' + (tdp + 150) + ' W.');
+  if (unavailableCount > 0)
+    report('warning', 'Cấu hình có ' + unavailableCount + ' linh kiện ngừng bán hoặc không còn trong danh mục hiện tại. Dùng “In báo giá” để xem đầy đủ chi tiết đã lưu.');
   const knownParts = [];
   if (cpu && cpuW !== null) knownParts.push({ label: 'CPU', w: cpuW });
   if (gpu && gpuW !== null) knownParts.push({ label: 'GPU', w: gpuW });
@@ -99,9 +106,22 @@ function checkBuild(parts, items) {
   const el = id => document.getElementById(id);
   const picker = el('componentPickerModal');
   const nameField = el('build-name'), select = el('saved-build'), notice = el('build-notice');
+  const printBtn = el('print-build'), quotePrompt = el('quote-save-prompt');
   const money = value => new Intl.NumberFormat('vi-VN').format(value) + ' ₫';
   const labels = { danger: 'Có xung đột', warning: 'Cần xác minh', success: 'Tương thích', pending: 'Chờ chọn linh kiện' };
   let items = {}, current = null, activeSlot = '', busy = false, dirty = false;
+  function sameItems(a, b) {
+    const keysA = Object.keys(a || {});
+    const keysB = Object.keys(b || {});
+    if (keysA.length !== keysB.length) return false;
+    return keysA.every(key => Number(a[key]) === Number(b[key]));
+  }
+  function isDraftDirty() {
+    if (!current) {
+      return nameField.value !== 'Cấu hình của tôi' || Object.keys(items).length > 0;
+    }
+    return nameField.value !== String(current.name ?? '') || !sameItems(items, current.items);
+  }
   function node(tag, text, className) {
     const element = document.createElement(tag);
     if (text != null) element.textContent = text;
@@ -124,11 +144,11 @@ function checkBuild(parts, items) {
   }
   function edit(part, qty) {
     if (!multiple.includes(part.slot)) {
-      for (const id of Object.keys(items)) if (parts[id].slot === part.slot) delete items[id];
+      for (const id of Object.keys(items)) if (parts[id]?.slot === part.slot) delete items[id];
     }
     if (qty > 0) items[part.id] = qty;
     else delete items[part.id];
-    dirty = true;
+    dirty = isDraftDirty();
     notice.textContent = '';
     render();
   }
@@ -141,7 +161,7 @@ function checkBuild(parts, items) {
     let hasSelection = false;
     for (const [id, qty] of Object.entries(items)) {
       const part = parts[id];
-      if (part.slot !== slot) continue;
+      if (!part || part.slot !== slot) continue;
       hasSelection = true;
       const line = node('div', null, 'selected-part'), info = node('div', null, 'part-info');
       info.append(node('strong', part.name), node('small', part.sku + ' · ' + money(part.price)));
@@ -160,15 +180,53 @@ function checkBuild(parts, items) {
     trigger.textContent = actionLabel;
     trigger.setAttribute('aria-label', ariaVerb + slotLabel);
   }
+  function renderManager() {
+    const hasItems = Object.keys(items).length > 0;
+    const canPrint = Boolean(current && hasItems && !dirty && !busy);
+    el('cart-build').disabled = busy || !hasItems;
+    el('save-build').disabled = busy || !hasItems;
+    el('delete-build').hidden = !current;
+    el('delete-build').disabled = busy;
+    if (printBtn) {
+      printBtn.hidden = !current;
+      if (!current) {
+        printBtn.removeAttribute('href');
+        printBtn.removeAttribute('tabindex');
+        printBtn.removeAttribute('role');
+        printBtn.removeAttribute('aria-disabled');
+        printBtn.removeAttribute('aria-describedby');
+      } else if (canPrint) {
+        printBtn.href = config.quote + '?build=' + encodeURIComponent(current.id);
+        printBtn.removeAttribute('tabindex');
+        printBtn.removeAttribute('role');
+        printBtn.removeAttribute('aria-disabled');
+        printBtn.removeAttribute('aria-describedby');
+      } else {
+        printBtn.removeAttribute('href');
+        printBtn.setAttribute('aria-disabled', 'true');
+        printBtn.setAttribute('role', 'link');
+        printBtn.setAttribute('tabindex', '0');
+        printBtn.setAttribute('aria-describedby', 'quote-save-prompt');
+      }
+    }
+    if (quotePrompt) {
+      if (current && !busy && (!hasItems || dirty)) {
+        quotePrompt.textContent = !hasItems
+          ? 'Cấu hình đang trống. Hãy chọn ít nhất một linh kiện và lưu trước khi in báo giá.'
+          : 'Cấu hình đã thay đổi. Hãy lưu cấu hình trước khi in báo giá.';
+        quotePrompt.hidden = false;
+      } else {
+        quotePrompt.textContent = '';
+        quotePrompt.hidden = true;
+      }
+    }
+  }
   function render() {
     root.querySelectorAll('[data-slot]').forEach(renderRow);
     const entries = Object.entries(items);
     el('build-count').textContent = entries.reduce((sum, [, qty]) => sum + qty, 0);
-    el('build-total').textContent = money(entries.reduce((sum, [id, qty]) => sum + parts[id].price * qty, 0));
-    el('cart-build').disabled = busy || !entries.length;
-    el('save-build').disabled = busy || !entries.length;
-    el('delete-build').hidden = !current;
-    el('delete-build').disabled = busy;
+    el('build-total').textContent = money(entries.reduce((sum, [id, qty]) => sum + (Number(parts[id]?.price) || 0) * qty, 0));
+    renderManager();
     const { level, issues, tdp, watts, meterTdp, powerText } = checkBuild(parts, items);
     el('compat-state').textContent = labels[level];
     el('compat-state').dataset.level = level;
@@ -596,7 +654,10 @@ function checkBuild(parts, items) {
     dirty = false;
     render();
   }
-  nameField.addEventListener('input', () => { dirty = true; });
+  nameField.addEventListener('input', () => {
+    dirty = isDraftDirty();
+    renderManager();
+  });
   select.addEventListener('change', () => {
     if (dirty && !window.confirm('Bỏ thay đổi chưa lưu và chuyển cấu hình?')) {
       select.value = current?.id || '';

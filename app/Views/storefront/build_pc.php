@@ -4,8 +4,13 @@
     <section class="build-manager" aria-label="Quản lý cấu hình">
         <label>Cấu hình của bạn<select id="saved-build" class="form-select"><option value="">Cấu hình mới</option></select></label>
         <label>Tên cấu hình<input id="build-name" class="form-control" maxlength="150" value="Cấu hình của tôi"></label>
-        <button class="soft-button" id="save-build">Lưu cấu hình</button><button class="soft-button danger-soft-button" id="delete-build" hidden>Xóa cấu hình</button>
+        <div class="build-manager-actions">
+            <button type="button" class="soft-button" id="save-build">Lưu cấu hình</button>
+            <a class="soft-button" id="print-build" hidden>In báo giá</a>
+            <button type="button" class="soft-button danger-soft-button" id="delete-build" hidden>Xóa cấu hình</button>
+        </div>
     </section>
+    <p id="quote-save-prompt" class="quote-save-prompt" role="status" hidden></p>
     <p id="build-notice" role="status"></p>
     <div class="studio-grid">
         <div class="studio-sidebar">

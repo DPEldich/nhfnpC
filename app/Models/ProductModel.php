@@ -751,7 +751,7 @@ final class ProductModel
     {
         return Database::fetchAll(
             'SELECT pbi.*, pv.sku, pv.variant_name, pv.is_active AS variant_active,
-                    p.id AS component_product_id, p.name AS component_name, p.product_type, p.warranty_months, p.has_serial, p.is_active AS product_active
+                    p.id AS component_product_id, p.name AS component_name, p.product_type, p.warranty_months, p.has_serial, p.is_active AS product_active, p.deleted_at AS product_deleted_at
              FROM pc_prebuilt_items pbi
              JOIN product_variants pv ON pv.id = pbi.component_variant_id
              JOIN products p ON p.id = pv.product_id
@@ -759,6 +759,64 @@ final class ProductModel
              ORDER BY pbi.sort_order ASC, pbi.id ASC',
             [$variantId]
         );
+    }
+
+    public static function prebuiltItemsByVariantIds(array $variantIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $variantIds), static fn (int $id) => $id > 0)));
+        if (!$ids) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $rows = Database::fetchAll(
+            "SELECT pbi.*, pv.sku, pv.variant_name, pv.is_active AS variant_active,
+                    p.id AS component_product_id, p.name AS component_name, p.product_type, p.warranty_months, p.has_serial, p.is_active AS product_active, p.deleted_at AS product_deleted_at
+             FROM pc_prebuilt_items pbi
+             JOIN product_variants pv ON pv.id = pbi.component_variant_id
+             JOIN products p ON p.id = pv.product_id
+             WHERE pbi.prebuilt_variant_id IN ({$in})
+             ORDER BY pbi.prebuilt_variant_id ASC, pbi.sort_order ASC, pbi.id ASC",
+            $ids
+        );
+        $grouped = [];
+        foreach ($rows as $row) {
+            $grouped[(int) $row['prebuilt_variant_id']][] = $row;
+        }
+        return $grouped;
+    }
+
+    public static function variantsByIdsWithProduct(array $variantIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $variantIds), static fn (int $id) => $id > 0)));
+        if (!$ids) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $rows = Database::fetchAll(
+            "SELECT pv.*, p.name AS product_name, p.slug AS product_slug, p.product_type,
+                    p.warranty_months, p.is_active AS product_is_active, p.deleted_at AS product_deleted_at,
+                    b.name AS brand, b.slug AS brand_slug
+             FROM product_variants pv
+             JOIN products p ON p.id = pv.product_id
+             LEFT JOIN brands b ON b.id = p.brand_id
+             WHERE pv.id IN ({$in})
+             ORDER BY pv.id ASC",
+            $ids
+        );
+        $out = [];
+        foreach ($rows as $row) {
+            $v = self::normalizeVariant($row);
+            $v['product_name'] = (string) $row['product_name'];
+            $v['product_slug'] = (string) $row['product_slug'];
+            $v['product_type'] = (string) $row['product_type'];
+            $v['warranty_months'] = (int) $row['warranty_months'];
+            $v['product_is_active'] = (int) $row['product_is_active'];
+            $v['product_deleted_at'] = $row['product_deleted_at'];
+            $v['brand'] = (string) ($row['brand'] ?? '');
+            $v['brand_slug'] = (string) ($row['brand_slug'] ?? '');
+            $out[$v['id']] = $v;
+        }
+        return $out;
     }
 
     public static function lockProduct(int $id): ?array

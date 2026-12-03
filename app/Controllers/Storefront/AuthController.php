@@ -31,6 +31,8 @@ final class AuthController
         if (in_array($path, ['build-pc.php', 'account.php', 'cart.php', 'checkout.php', 'invoice.php'], true)) return true;
         return preg_match('/^warranty\.php\?serial_code=[A-Z0-9-]+$/D', $path) === 1
             || preg_match('/^invoice\.php\?code=[A-Z0-9-]+$/D', $path) === 1
+            || preg_match('/^reorder\.php\?code=[A-Za-z0-9_-]{1,40}$/D', $path) === 1
+            || preg_match('/^build-quote\.php\?build=[1-9][0-9]*$/D', $path) === 1
             || preg_match('/^product\.php\?slug=[a-z0-9-]+(?:&sku=[A-Za-z0-9-]+)?#questions$/D', $path) === 1;
     }
 

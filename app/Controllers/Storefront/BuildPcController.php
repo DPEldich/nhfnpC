@@ -17,7 +17,8 @@ final class BuildPcController
             'pageTitle' => 'Build PC Studio — nhfnpC', 'slots' => PcBuilds::SLOTS,
             'studio' => ['parts' => PcBuilds::catalog(), 'multiple' => PcBuilds::MULTIPLE,
                 'saved' => $buyer ? PcBuilds::saved($buyer['id']) : [],
-                'owner' => $buyer['id'] ?? null, 'login' => url('auth.php?next=build-pc.php'), 'cart' => url('cart.php')],
+                'owner' => $buyer['id'] ?? null, 'login' => url('auth.php?next=build-pc.php'),
+                'cart' => url('cart.php'), 'quote' => url('build-quote.php')],
             'pageStyles' => ['css/account-build.css'], 'pageScripts' => ['storefront/build-pc.js'],
         ] + StorefrontContext::data());
     }

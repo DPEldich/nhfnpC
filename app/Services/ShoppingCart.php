@@ -11,6 +11,7 @@ final class ShoppingCart
 {
     private array $catalog = [];
     private array $skuToId = [];
+    private array $idToSku = [];
     private array $sales = [];
     private array $state;
     private bool $persistToDb;
@@ -43,6 +44,7 @@ final class ShoppingCart
     {
         $this->catalog = [];
         $this->skuToId = [];
+        $this->idToSku = [];
         foreach (ProductModel::all(true) as $product) {
             foreach ($product['variants'] as $variant) {
                 if (!$variant['is_active']) continue;
@@ -55,35 +57,172 @@ final class ShoppingCart
                     'warranty_months' => $product['warranty_months'],
                 ];
                 $this->skuToId[$variant['sku']] = $variant['id'];
+                $this->idToSku[$variant['id']] = $variant['sku'];
             }
         }
         $this->sales = $this->atCounter ? [] : PromotionModel::activeFlashPrices();
     }
 
-    private function sale(array $variant): ?array
+    private function resolveSale(array $variant): array
     {
         $sale = $this->sales[$variant['id']] ?? null;
         if (!$sale || ($this->buyer['id'] === null && $sale['max_per_user'] !== null)
             || $sale['flash_price'] >= ($variant['sale_price'] ?? $variant['price'])) {
-            return null;
+            return ['sale' => null, 'exhausted_personal' => false];
         }
         $globalRemaining = max(0, (int) $sale['quantity_limit'] - (int) $sale['sold_count']);
         if ($globalRemaining <= 0) {
-            return null;
+            return ['sale' => null, 'exhausted_personal' => false];
         }
+        $purchased = 0;
+        $personalRemaining = null;
         $effectiveRemaining = $globalRemaining;
         if ($sale['max_per_user'] !== null) {
             $purchased = PromotionModel::customerFlashPurchased($sale['id'], (int) $this->buyer['id']);
             $personalRemaining = (int) $sale['max_per_user'] - $purchased;
             if ($personalRemaining <= 0) {
-                return null; // Exhausted personal quota -> fallback cleanly to regular price.
+                return ['sale' => null, 'exhausted_personal' => true];
             }
             $effectiveRemaining = min($personalRemaining, $globalRemaining);
         }
         if ($effectiveRemaining <= 0) {
+            return ['sale' => null, 'exhausted_personal' => false];
+        }
+        return [
+            'sale' => array_replace($sale, [
+                'remaining' => $effectiveRemaining,
+                'global_remaining' => $globalRemaining,
+                'personal_remaining' => $personalRemaining,
+                'purchased' => $purchased,
+            ]),
+            'exhausted_personal' => false,
+        ];
+    }
+
+    private function sale(array $variant): ?array
+    {
+        return $this->resolveSale($variant)['sale'];
+    }
+
+    private function standaloneCapacity(array $variant): int
+    {
+        if (!empty($variant['components'])) {
+            $caps = [];
+            foreach ($variant['components'] as $part) {
+                $partStock = (int) ($this->catalog[$part['sku']]['stock_quantity'] ?? 0);
+                $caps[] = intdiv($partStock, max(1, (int) $part['quantity']));
+            }
+            return $caps ? max(0, min($caps)) : 0;
+        }
+        if (($variant['product_type'] ?? '') === 'prebuilt_pc') {
+            return 0;
+        }
+        return max(0, (int) $variant['stock_quantity']);
+    }
+
+    public function catalogVariantById(int $variantId): ?array
+    {
+        $sku = $this->idToSku[$variantId] ?? null;
+        return $sku !== null ? ($this->catalog[$sku] ?? null) : null;
+    }
+
+    public function catalogMap(): array
+    {
+        return $this->catalog;
+    }
+
+    public function cartSnapshot(): array
+    {
+        $items = $this->state['items'];
+        ksort($items);
+        $componentUsage = [];
+        foreach ($items as $sku => $qty) {
+            $v = $this->catalog[$sku] ?? null;
+            if (!$v || $qty < 1) {
+                continue;
+            }
+            if (empty($v['components'])) {
+                $componentUsage[$sku] = ($componentUsage[$sku] ?? 0) + $qty;
+                continue;
+            }
+            foreach ($v['components'] as $part) {
+                $pSku = $part['sku'];
+                $componentUsage[$pSku] = ($componentUsage[$pSku] ?? 0) + $qty * (int) $part['quantity'];
+            }
+        }
+        return [
+            'cart_id' => (int) ($this->state['cart_id'] ?? 0),
+            'version' => (int) ($this->state['version'] ?? 0),
+            'coupon' => (string) ($this->state['coupon'] ?? ''),
+            'items' => $items,
+            'count' => (int) array_sum($items),
+            'component_usage' => $componentUsage,
+        ];
+    }
+
+    public function variantOffer(string $sku): ?array
+    {
+        $v = $this->catalog[$sku] ?? null;
+        if (!$v) {
             return null;
         }
-        return array_replace($sale, ['remaining' => $effectiveRemaining]);
+        $resolvedSale = $this->resolveSale($v);
+        $sale = $resolvedSale['sale'];
+        $regularPrice = $v['sale_price'] ?? $v['price'];
+        $unitPrice = $sale['flash_price'] ?? $regularPrice;
+        $isShowroom = !empty($v['is_showroom']);
+        return [
+            'variant' => $v,
+            'unit_price' => $unitPrice,
+            'regular_price' => $regularPrice,
+            'list_price' => $v['price'],
+            'is_showroom' => $isShowroom,
+            'flash_sale' => $sale,
+            'flash_quota_exhausted' => $resolvedSale['exhausted_personal'],
+            'standalone_stock' => $isShowroom ? 0 : $this->standaloneCapacity($v),
+        ];
+    }
+
+    public function availabilityWithCart(string $sku, ?array $snapshot = null): ?array
+    {
+        $offer = $this->variantOffer($sku);
+        if (!$offer) {
+            return null;
+        }
+        $snapshot ??= $this->cartSnapshot();
+        $v = $offer['variant'];
+        $inCartQty = (int) ($snapshot['items'][$sku] ?? 0);
+        $usage = $snapshot['component_usage'];
+
+        if ($offer['is_showroom']) {
+            $stockAfterCart = 0;
+        } elseif (!empty($v['components'])) {
+            $caps = [];
+            foreach ($v['components'] as $part) {
+                $partStock = (int) ($this->catalog[$part['sku']]['stock_quantity'] ?? 0);
+                $remainingPart = max(0, $partStock - (int) ($usage[$part['sku']] ?? 0));
+                $caps[] = intdiv($remainingPart, max(1, (int) $part['quantity']));
+            }
+            $stockAfterCart = $caps ? max(0, min($caps)) : 0;
+        } elseif (($v['product_type'] ?? '') === 'prebuilt_pc') {
+            $stockAfterCart = 0;
+        } else {
+            $stockAfterCart = max(0, (int) $v['stock_quantity'] - (int) ($usage[$sku] ?? 0));
+        }
+
+        $flashAfterCart = $offer['flash_sale']
+            ? max(0, (int) $offer['flash_sale']['remaining'] - $inCartQty)
+            : null;
+        $maxAdditional = $flashAfterCart === null
+            ? $stockAfterCart
+            : min($stockAfterCart, $flashAfterCart);
+
+        return $offer + [
+            'in_cart_qty' => $inCartQty,
+            'stock_after_cart' => $stockAfterCart,
+            'flash_after_cart' => $flashAfterCart,
+            'max_additional' => $maxAdditional,
+        ];
     }
 
     private function validateStock(array $quantities): void
@@ -150,9 +289,28 @@ final class ShoppingCart
         $this->applyMutation($mutate);
     }
 
-    private function applyMutation(callable $mutate): void
+    public function addItemsWithPrecheck(callable $resolveLines): void
+    {
+        $resolved = [];
+        $this->applyMutation(
+            static function (array $items) use (&$resolved): array {
+                foreach ($resolved as $sku => $qty) {
+                    $items[$sku] = ($items[$sku] ?? 0) + $qty;
+                }
+                return $items;
+            },
+            static function (self $cart) use ($resolveLines, &$resolved): void {
+                $resolved = $resolveLines($cart);
+            }
+        );
+    }
+
+    private function applyMutation(callable $mutate, ?callable $preWriteCheck = null): void
     {
         if (!$this->persistToDb) {
+            if ($preWriteCheck !== null) {
+                $preWriteCheck($this);
+            }
             $items = $mutate($this->state['items']);
             $this->validateStock($items);
             $this->state['items'] = $items;
@@ -164,15 +322,29 @@ final class ShoppingCart
         }
 
         $userId = (int) $this->buyer['id'];
-        Database::transaction(function () use ($userId, $mutate): void {
+        Database::transaction(function () use ($userId, $mutate, $preWriteCheck): void {
             // Lock order: users -> carts (stable lock even before a user's first cart row exists).
             if (!UserModel::lockOwner($userId)) {
                 throw new DomainException('Tài khoản không còn quyền truy cập.');
             }
-            $cartRow = CartModel::ensureAndLockByUser($userId);
+            $existingCart = CartModel::findByUser($userId, true);
             $this->refreshCatalogAndSales();
 
-            $lockedItems = array_intersect_key(CartModel::itemsByCartId($cartRow['id']), $this->catalog);
+            $lockedItems = $existingCart
+                ? array_intersect_key(CartModel::itemsByCartId($existingCart['id']), $this->catalog)
+                : [];
+            $this->state = [
+                'cart_id' => $existingCart['id'] ?? null,
+                'items' => $lockedItems,
+                'coupon' => $existingCart['coupon_code'] ?? '',
+                'version' => $existingCart['version'] ?? 0,
+            ];
+
+            if ($preWriteCheck !== null) {
+                $preWriteCheck($this);
+            }
+
+            $cartRow = $existingCart ?? CartModel::ensureAndLockByUser($userId);
             $items = $mutate($lockedItems);
             $this->validateStock($items);
 
@@ -261,10 +433,11 @@ final class ShoppingCart
     {
         $items = [];
         foreach ($this->state['items'] as $sku => $quantity) {
-            if (!isset($this->catalog[$sku])) continue;
-            $v = $this->catalog[$sku];
-            $sale = $this->sale($v);
-            $price = $sale['flash_price'] ?? $v['sale_price'] ?? $v['price'];
+            $offer = $this->variantOffer($sku);
+            if (!$offer) continue;
+            $v = $offer['variant'];
+            $sale = $offer['flash_sale'];
+            $price = $offer['unit_price'];
             $items[] = [
                 'variant_id' => $v['id'], 'sku_snapshot' => $sku, 'product_name_snapshot' => $v['name'],
                 'variant_name' => $v['variant_name'], 'product_type_snapshot' => $v['product_type'],

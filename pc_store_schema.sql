@@ -568,6 +568,7 @@ CREATE TABLE `product_serials` (
   `status` ENUM('in_stock', 'reserved', 'sold', 'warranty_processing', 'quarantine', 'returned_to_supplier', 'defective') NOT NULL DEFAULT 'in_stock',
   `warranty_start_date` DATE NULL,
   `warranty_end_date` DATE NULL,
+  `reservation_history` JSON NULL COMMENT 'Lich su giu va giai phong serial theo don hang (NULL voi du lieu cu truoc khi ghi nhan)',
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),

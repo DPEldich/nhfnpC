@@ -76,7 +76,13 @@
                 <?php if (!$builds): ?><p>Bạn chưa lưu cấu hình PC nào.</p><?php endif; ?>
                 <?php foreach ($builds as $build): ?><article class="surface-card"><h3><?= e($build['name']) ?></h3>
                     <p><?= e(array_sum($build['items'])) ?> linh kiện</p>
-                    <a class="soft-button" href="<?= e(url('build-pc.php?build=' . rawurlencode($build['id']))) ?>">Mở cấu hình</a></article><?php endforeach; ?>
+                    <div class="order-actions build-card-actions">
+                        <a class="soft-button" href="<?= e(url('build-pc.php?build=' . rawurlencode($build['id']))) ?>">Mở cấu hình</a>
+                        <?php if (array_sum($build['items']) > 0): ?>
+                            <a class="soft-button" href="<?= e(url('build-quote.php?build=' . rawurlencode($build['id']))) ?>">In báo giá</a>
+                        <?php endif; ?>
+                    </div>
+                </article><?php endforeach; ?>
                 <a class="btn-apple" href="<?= e(url('build-pc.php')) ?>">Đến Build PC Studio</a>
             <?php endif; ?>
         </div>

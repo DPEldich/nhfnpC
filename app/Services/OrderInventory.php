@@ -34,7 +34,7 @@ final class OrderInventory
      * Must run inside an active READ COMMITTED PDO transaction.
      * Lock order: orders -> product_variants (id ASC) -> product_serials (id ASC) -> promotions -> flash_sale_items (id ASC).
      */
-    public static function reserve(array $order, bool $hold): void
+    public static function reserve(array $order, bool $hold, ?int $actor = null): void
     {
         $candidateIds = array_column($order['items'], 'variant_id');
         foreach ($order['items'] as $item) {
@@ -90,6 +90,7 @@ final class OrderInventory
             ?: (($a['order_item_component_id'] ?? 0) <=> ($b['order_item_component_id'] ?? 0))
         );
 
+        $lockedSerials = [];
         if ($hold) {
             foreach ($order['items'] as $item) {
                 $v = $variants[$item['variant_id']] ?? null;
@@ -106,8 +107,10 @@ final class OrderInventory
                     }
                 }
             }
-            SerialModel::lockByIdsOrdered($reservedIds);
+            $lockedSerials = SerialModel::lockByIdsOrdered($reservedIds);
         }
+
+        $dbNow = SerialModel::dbNow();
 
         foreach ($lines as $line) {
             $vid = $line['variant_id'];
@@ -123,7 +126,13 @@ final class OrderInventory
                         throw new DomainException('Không đủ serial đúng trạng thái cho ' . $line['sku'] . '.');
                     }
                     foreach ($picked as $s) {
-                        if (!SerialModel::reserve((int) $s['id'], $vid, $line['order_item_id'], $line['order_item_component_id'])) {
+                        $ok = SerialModel::reserve((int) $s['id'], $vid, $line['order_item_id'], $line['order_item_component_id'], [
+                            'order_id' => (int) $order['id'],
+                            'at' => $dbNow,
+                            'actor_id' => $actor,
+                            'existing_history' => $s['reservation_history'] ?? null,
+                        ]);
+                        if (!$ok) {
                             throw new DomainException('Không thể giữ serial ' . $s['serial_code'] . '.');
                         }
                     }
@@ -136,7 +145,24 @@ final class OrderInventory
                     throw new DomainException('Không đủ serial đúng trạng thái cho ' . $line['sku'] . '.');
                 }
                 foreach ($reserved as $s) {
-                    if (!SerialModel::releaseReserved((int) $s['id'])) {
+                    $sid = (int) $s['id'];
+                    $lockedRow = $lockedSerials[$sid] ?? null;
+                    $lockedItemId = ($lockedRow['order_item_id'] ?? null) === null ? null : (int) $lockedRow['order_item_id'];
+                    $lockedCompId = ($lockedRow['order_item_component_id'] ?? null) === null ? null : (int) $lockedRow['order_item_component_id'];
+                    if (!$lockedRow || $lockedRow['status'] !== 'reserved'
+                        || $lockedItemId !== $line['order_item_id']
+                        || $lockedCompId !== $line['order_item_component_id']) {
+                        throw new DomainException('Không thể giải phóng serial ' . $s['serial_code'] . '.');
+                    }
+                    $ok = SerialModel::releaseReserved($sid, [
+                        'order_id' => (int) $order['id'],
+                        'order_item_id' => $line['order_item_id'],
+                        'order_item_component_id' => $line['order_item_component_id'],
+                        'at' => $dbNow,
+                        'actor_id' => $actor,
+                        'existing_history' => $lockedRow['reservation_history'] ?? null,
+                    ]);
+                    if (!$ok) {
                         throw new DomainException('Không thể giải phóng serial ' . $s['serial_code'] . '.');
                     }
                 }

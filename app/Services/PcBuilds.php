@@ -13,6 +13,8 @@ final class PcBuilds
         'vga' => 'Card đồ họa', 'ssd' => 'Ổ SSD', 'hdd' => 'Ổ cứng HDD', 'psu' => 'Bộ nguồn',
         'case' => 'Vỏ máy', 'cooler' => 'Tản nhiệt CPU', 'fan' => 'Quạt thùng máy'];
     public const MULTIPLE = ['ram', 'ssd', 'hdd', 'fan'];
+    private const EXTRA_SLOTS = ['monitor' => 'Màn hình', 'keyboard' => 'Bàn phím',
+        'mouse' => 'Chuột', 'headset' => 'Tai nghe', 'other' => 'Khác'];
 
     public static function catalog(): array
     {
@@ -38,6 +40,53 @@ final class PcBuilds
     public static function saved(int $owner): array
     {
         return BuildPcModel::listByUser($owner);
+    }
+
+    public static function quote(int $buildId, int $userId): ?array
+    {
+        $build = BuildPcModel::findQuoteByIdForUser($buildId, $userId);
+        if (!$build) {
+            return null;
+        }
+        $tz = new \DateTimeZone((string) app_config('timezone', 'Asia/Ho_Chi_Minh'));
+        $issuedAt = new \DateTimeImmutable('now', $tz);
+        $slotLabels = self::SLOTS + self::EXTRA_SLOTS;
+
+        $lines = [];
+        $totalQuantity = 0;
+        $grandTotal = 0;
+        foreach ($build['items'] as $row) {
+            $unitPrice = $row['sale_price'] ?? $row['price'];
+            $quantity = $row['quantity'];
+            $lineTotal = $unitPrice * $quantity;
+            $isActive = $row['product_is_active'] === 1
+                && $row['variant_is_active'] === 1
+                && $row['product_deleted_at'] === null;
+            $totalQuantity += $quantity;
+            $grandTotal += $lineTotal;
+            $lines[] = [
+                'slot_label' => $slotLabels[$row['slot_type']] ?? $row['slot_type'],
+                'sku' => $row['sku'],
+                'product_name' => $row['product_name'],
+                'variant_name' => $row['variant_name'],
+                'quantity' => $quantity,
+                'unit_price' => $unitPrice,
+                'line_total' => $lineTotal,
+                'warranty_months' => $row['warranty_months'],
+                'is_active' => $isActive,
+            ];
+        }
+
+        return [
+            'id' => $build['id'],
+            'name' => $build['name'],
+            'issued_at_iso' => $issuedAt->format(DATE_ATOM),
+            'issued_at_display' => $issuedAt->format('d/m/Y · H:i'),
+            'items' => $lines,
+            'total_quantity' => $totalQuantity,
+            'grand_total' => $grandTotal,
+            'is_empty' => $lines === [],
+        ];
     }
 
     public static function items(mixed $input, array $catalog): array

@@ -19,7 +19,8 @@ $orderPill = !empty($order['returned_at']) ? 'status-warning' : match ($order['o
     <?php endforeach; ?></div>
     <div class="order-footer">
         <p class="order-total">Tổng cộng <strong><?= e(format_vnd($order['total_amount'])) ?></strong></p>
-        <div class="order-actions"><a class="soft-button" href="<?= e(url('invoice.php?code=' . rawurlencode($code))) ?>">Xem hóa đơn</a>
+        <div class="order-actions"><a class="soft-button" href="<?= e(url('reorder.php?code=' . rawurlencode($code))) ?>">Mua lại</a>
+            <a class="soft-button" href="<?= e(url('invoice.php?code=' . rawurlencode($code))) ?>">Xem hóa đơn</a>
             <?php if (in_array($order['order_status'], ['pending', 'confirmed'], true)): ?>
             <form method="post" data-cancel-order action="<?= e(url('account.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="cancel">
                 <input type="hidden" name="code" value="<?= e($code) ?>"><button class="soft-button danger-soft-button">Hủy đơn</button></form><?php endif; ?>

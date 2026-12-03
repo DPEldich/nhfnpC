@@ -52,7 +52,7 @@ final class OrderManagement
 
         switch ($action) {
             case 'confirm':
-                OrderInventory::reserve($order, true);
+                OrderInventory::reserve($order, true, $actor);
                 $patch['order_status'] = 'confirmed';
                 break;
             case 'ship':
@@ -65,7 +65,7 @@ final class OrderManagement
                 break;
             case 'cancel':
                 if ($order['order_status'] === 'confirmed') {
-                    OrderInventory::reserve($order, false);
+                    OrderInventory::reserve($order, false, $actor);
                 }
                 $patch['order_status'] = 'cancelled';
                 break;

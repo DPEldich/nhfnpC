@@ -331,6 +331,30 @@ final class OrderModel
         return Database::fetchOne('SELECT * FROM order_item_components WHERE id = ?', [$id]);
     }
 
+    public static function itemsByOrderId(int $orderId): array
+    {
+        $rows = Database::fetchAll(
+            'SELECT id, order_id, variant_id, flash_sale_item_id, product_type_snapshot,
+                    product_name_snapshot, sku_snapshot, quantity, unit_price, line_total, warranty_months
+             FROM order_items
+             WHERE order_id = ?
+             ORDER BY id ASC',
+            [$orderId]
+        );
+        foreach ($rows as &$row) {
+            $row['id'] = (int) $row['id'];
+            $row['order_id'] = (int) $row['order_id'];
+            $row['variant_id'] = (int) $row['variant_id'];
+            $row['flash_sale_item_id'] = $row['flash_sale_item_id'] === null ? null : (int) $row['flash_sale_item_id'];
+            $row['quantity'] = (int) $row['quantity'];
+            $row['unit_price'] = self::num($row['unit_price']);
+            $row['line_total'] = self::num($row['line_total']);
+            $row['warranty_months'] = (int) $row['warranty_months'];
+        }
+        unset($row);
+        return $rows;
+    }
+
     private static function normalizeOrder(array $row): array
     {
         $row['id'] = (int) $row['id'];

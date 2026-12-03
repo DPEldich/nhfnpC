@@ -150,25 +150,86 @@ final class SerialModel
         );
     }
 
-    public static function reserve(int $serialId, int $variantId, ?int $orderItemId, ?int $componentId): bool
+    public static function dbNow(): string
     {
+        return (string) Database::fetchValue("SELECT DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')");
+    }
+
+    public static function reserve(int $serialId, int $variantId, ?int $orderItemId, ?int $componentId, array $historyContext = []): bool
+    {
+        if (!isset($historyContext['order_id'])) {
+            return Database::execute(
+                "UPDATE product_serials
+                 SET status = 'reserved', order_item_id = ?, order_item_component_id = ?, updated_at = NOW()
+                 WHERE id = ? AND variant_id = ? AND status = 'in_stock'
+                   AND order_item_id IS NULL AND order_item_component_id IS NULL",
+                [$orderItemId, $componentId, $serialId, $variantId]
+            ) === 1;
+        }
+        $existing = array_key_exists('existing_history', $historyContext)
+            ? $historyContext['existing_history']
+            : Database::fetchValue('SELECT reservation_history FROM product_serials WHERE id = ? FOR UPDATE', [$serialId]);
+        $nextJson = self::appendReservationEvent($existing, [
+            'event' => 'reserved',
+            'order_id' => (int) $historyContext['order_id'],
+            'order_item_id' => $orderItemId,
+            'order_item_component_id' => $componentId,
+            'at' => (string) ($historyContext['at'] ?? self::dbNow()),
+            'actor_id' => isset($historyContext['actor_id']) ? (int) $historyContext['actor_id'] : null,
+        ]);
         return Database::execute(
             "UPDATE product_serials
-             SET status = 'reserved', order_item_id = ?, order_item_component_id = ?, updated_at = NOW()
+             SET status = 'reserved', order_item_id = ?, order_item_component_id = ?,
+                 reservation_history = ?, updated_at = NOW()
              WHERE id = ? AND variant_id = ? AND status = 'in_stock'
                AND order_item_id IS NULL AND order_item_component_id IS NULL",
-            [$orderItemId, $componentId, $serialId, $variantId]
+            [$orderItemId, $componentId, $nextJson, $serialId, $variantId]
         ) === 1;
     }
 
-    public static function releaseReserved(int $serialId): bool
+    public static function releaseReserved(int $serialId, array $historyContext = []): bool
     {
+        if (!isset($historyContext['order_id'])) {
+            return Database::execute(
+                "UPDATE product_serials
+                 SET status = 'in_stock', order_item_id = NULL, order_item_component_id = NULL, updated_at = NOW()
+                 WHERE id = ? AND status = 'reserved'",
+                [$serialId]
+            ) === 1;
+        }
+        $existing = array_key_exists('existing_history', $historyContext)
+            ? $historyContext['existing_history']
+            : Database::fetchValue('SELECT reservation_history FROM product_serials WHERE id = ? FOR UPDATE', [$serialId]);
+        $nextJson = self::appendReservationEvent($existing, [
+            'event' => 'released',
+            'order_id' => (int) $historyContext['order_id'],
+            'order_item_id' => isset($historyContext['order_item_id']) ? (int) $historyContext['order_item_id'] : null,
+            'order_item_component_id' => isset($historyContext['order_item_component_id']) ? (int) $historyContext['order_item_component_id'] : null,
+            'at' => (string) ($historyContext['at'] ?? self::dbNow()),
+            'actor_id' => isset($historyContext['actor_id']) ? (int) $historyContext['actor_id'] : null,
+        ]);
         return Database::execute(
             "UPDATE product_serials
-             SET status = 'in_stock', order_item_id = NULL, order_item_component_id = NULL, updated_at = NOW()
+             SET status = 'in_stock', order_item_id = NULL, order_item_component_id = NULL,
+                 reservation_history = ?, updated_at = NOW()
              WHERE id = ? AND status = 'reserved'",
-            [$serialId]
+            [$nextJson, $serialId]
         ) === 1;
+    }
+
+    private static function appendReservationEvent(mixed $rawHistory, array $entry): string
+    {
+        $list = [];
+        if (is_string($rawHistory) && $rawHistory !== '') {
+            $decoded = json_decode($rawHistory, true);
+            if (is_array($decoded)) {
+                $list = array_values(array_filter($decoded, 'is_array'));
+            }
+        } elseif (is_array($rawHistory)) {
+            $list = array_values(array_filter($rawHistory, 'is_array'));
+        }
+        $list[] = $entry;
+        return (string) json_encode($list, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     public static function markSold(int $serialId, string $startDate, string $endDate, ?int $orderItemId = null, ?int $componentId = null, bool $fromInStock = false): bool

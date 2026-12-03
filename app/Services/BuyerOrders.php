@@ -138,11 +138,19 @@ final class BuyerOrders
         return OrderModel::byCustomer($userId);
     }
 
+    public static function ownOrder(int $userId, string $code): ?array
+    {
+        if ($code === '') {
+            return null;
+        }
+        $order = OrderModel::findByCode($code);
+        return ($order && $order['customer_id'] === $userId) ? $order : null;
+    }
+
     public static function invoice(int $userId, string $code): ?array
     {
-        $order = OrderModel::findByCode($code);
-        if (!$order || $order['customer_id'] !== $userId) return null;
-        return self::details($order);
+        $order = self::ownOrder($userId, $code);
+        return $order ? self::details($order) : null;
     }
 
     public static function details(array $order): array

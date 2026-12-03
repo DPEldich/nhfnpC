@@ -98,6 +98,54 @@ final class BuildPcModel
         }
     }
 
+    public static function findQuoteByIdForUser(int $buildId, int $userId): ?array
+    {
+        if ($buildId < 1 || $userId < 1) {
+            return null;
+        }
+        $rows = Database::fetchAll(
+            'SELECT pb.id AS build_id, pb.name AS build_name,
+                    pbi.id AS item_id, pbi.slot_type, pbi.quantity,
+                    pv.sku, pv.variant_name, pv.price, pv.sale_price, pv.is_active AS variant_is_active,
+                    p.name AS product_name, p.warranty_months, p.is_active AS product_is_active, p.deleted_at AS product_deleted_at
+             FROM pc_builds pb
+             LEFT JOIN pc_build_items pbi ON pbi.build_id = pb.id
+             LEFT JOIN product_variants pv ON pv.id = pbi.variant_id
+             LEFT JOIN products p ON p.id = pv.product_id
+             WHERE pb.id = ? AND pb.user_id = ?
+             ORDER BY pbi.id ASC',
+            [$buildId, $userId]
+        );
+        if (!$rows) {
+            return null;
+        }
+        $first = $rows[0];
+        $items = [];
+        foreach ($rows as $row) {
+            if ($row['item_id'] === null) {
+                continue;
+            }
+            $items[] = [
+                'slot_type' => (string) $row['slot_type'],
+                'quantity' => (int) $row['quantity'],
+                'sku' => (string) ($row['sku'] ?? ''),
+                'variant_name' => (string) ($row['variant_name'] ?? ''),
+                'price' => (float) $row['price'],
+                'sale_price' => $row['sale_price'] === null ? null : (float) $row['sale_price'],
+                'variant_is_active' => (int) ($row['variant_is_active'] ?? 0),
+                'product_name' => (string) ($row['product_name'] ?? ''),
+                'warranty_months' => (int) ($row['warranty_months'] ?? 0),
+                'product_is_active' => (int) ($row['product_is_active'] ?? 0),
+                'product_deleted_at' => $row['product_deleted_at'],
+            ];
+        }
+        return [
+            'id' => (int) $first['build_id'],
+            'name' => (string) $first['build_name'],
+            'items' => $items,
+        ];
+    }
+
     private static function revision(array $row): int
     {
         if (array_key_exists('revision', $row) && $row['revision'] !== null) {
@@ -105,4 +153,5 @@ final class BuildPcModel
         }
         return (int) (strtotime((string) ($row['updated_at'] ?: $row['created_at'] ?: '')) ?: 1);
     }
+
 }

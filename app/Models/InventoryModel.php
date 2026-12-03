@@ -20,6 +20,94 @@ final class InventoryModel
         return $row ? self::normalizeReceipt($row) : null;
     }
 
+    public static function receiptDetailById(int $receiptId): ?array
+    {
+        if ($receiptId <= 0) {
+            return null;
+        }
+        $header = Database::fetchOne(
+            "SELECT ir.*,
+                    sup.code AS supplier_code, sup.company_name AS supplier_name,
+                    o.order_code, o.order_channel, o.order_status, o.payment_status,
+                    rev.receipt_code AS reversal_receipt_code
+             FROM inventory_receipts ir
+             LEFT JOIN suppliers sup ON sup.id = ir.supplier_id
+             LEFT JOIN orders o ON o.id = ir.order_id
+             LEFT JOIN inventory_receipts rev ON rev.id = ir.reversal_of_id
+             WHERE ir.id = ?
+             LIMIT 1",
+            [$receiptId]
+        );
+        if (!$header) {
+            return null;
+        }
+        $receipt = self::normalizeReceipt($header);
+        $receipt['supplier_code'] = $header['supplier_code'] ?? null;
+        $receipt['supplier_name'] = $header['supplier_name'] ?? null;
+        $receipt['order_code'] = $header['order_code'] ?? null;
+        $receipt['order_channel'] = $header['order_channel'] ?? null;
+        $receipt['order_status'] = $header['order_status'] ?? null;
+        $receipt['payment_status'] = $header['payment_status'] ?? null;
+        $receipt['reversal_receipt_code'] = $header['reversal_receipt_code'] ?? null;
+
+        $items = Database::fetchAll(
+            "SELECT iri.id, iri.receipt_id, iri.variant_id, iri.origin_item_id,
+                    iri.order_item_id, iri.order_item_component_id,
+                    iri.quantity, iri.unit_cost, iri.line_total,
+                    pv.sku, pv.variant_name, p.name AS product_name,
+                    oic.slot_type, oi_comp.sku_snapshot AS parent_sku
+             FROM inventory_receipt_items iri
+             JOIN product_variants pv ON pv.id = iri.variant_id
+             JOIN products p ON p.id = pv.product_id
+             LEFT JOIN order_item_components oic ON oic.id = iri.order_item_component_id
+             LEFT JOIN order_items oi_comp ON oi_comp.id = oic.order_item_id
+             WHERE iri.receipt_id = ?
+             ORDER BY iri.id ASC",
+            [$receiptId]
+        );
+
+        $itemIds = array_map(static fn ($r) => (int) $r['id'], $items);
+        $serialsByItem = [];
+        if ($itemIds) {
+            $in = implode(',', array_fill(0, count($itemIds), '?'));
+            foreach (Database::fetchAll(
+                "SELECT iris.receipt_item_id, ps.id AS serial_id, ps.serial_code, ps.status
+                 FROM inventory_receipt_item_serials iris
+                 JOIN product_serials ps ON ps.id = iris.serial_id
+                 WHERE iris.receipt_item_id IN ({$in})
+                 ORDER BY ps.id ASC",
+                $itemIds
+            ) as $sr) {
+                $serialsByItem[(int) $sr['receipt_item_id']][] = [
+                    'id' => (int) $sr['serial_id'],
+                    'serial_code' => (string) $sr['serial_code'],
+                    'status' => (string) $sr['status'],
+                ];
+            }
+        }
+
+        $receipt['items'] = array_map(static function (array $row) use ($serialsByItem): array {
+            $id = (int) $row['id'];
+            $cost = (float) $row['unit_cost'];
+            $line = (float) $row['line_total'];
+            return [
+                'id' => $id,
+                'variant_id' => (int) $row['variant_id'],
+                'sku' => (string) $row['sku'],
+                'variant_name' => (string) ($row['variant_name'] ?? ''),
+                'product_name' => (string) $row['product_name'],
+                'quantity' => (int) $row['quantity'],
+                'unit_cost' => floor($cost) == $cost ? (int) $cost : $cost,
+                'line_total' => floor($line) == $line ? (int) $line : $line,
+                'parent_sku' => $row['parent_sku'] ?? null,
+                'slot_type' => $row['slot_type'] ?? null,
+                'serials' => $serialsByItem[$id] ?? [],
+            ];
+        }, $items);
+
+        return $receipt;
+    }
+
     public static function lockSaleReceiptForOrder(int $orderId): ?array
     {
         $row = Database::fetchOne(
