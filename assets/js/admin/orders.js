@@ -26,5 +26,7 @@
     document.querySelector('#order-effect').textContent = effects[action];
     document.querySelector('#return-inspection').hidden = action !== 'return';
     document.querySelector('#return-inspection input').checked = false;
+    const confirmBtn = document.querySelector('[data-confirm-order-btn]');
+    confirmBtn?.classList.toggle('btn-danger-apple', ['cancel', 'return', 'refund'].includes(action));
   });
 })();

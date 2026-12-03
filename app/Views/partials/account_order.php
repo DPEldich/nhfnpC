@@ -1,7 +1,16 @@
-<?php $code = $order['order_code']; $parts = $eligible[$code]; ?>
+<?php
+$code = $order['order_code'];
+$parts = $eligible[$code];
+$orderPill = !empty($order['returned_at']) ? 'status-warning' : match ($order['order_status']) {
+    'completed' => 'status-success',
+    'pending' => 'status-warning',
+    'cancelled' => 'status-danger',
+    default => 'status-info',
+};
+?>
 <article class="surface-card history-card">
-    <header><div><p class="studio-meta"><?= e(date('d/m/Y · H:i', strtotime($order['created_at']))) ?></p><h3><?= e($code) ?></h3></div>
-        <span class="order-state"><?= e(!empty($order['returned_at']) ? 'Đã trả hàng' : $statuses[$order['order_status']]) ?></span></header>
+    <header><div><p class="studio-meta"><?= e(format_datetime($order['created_at'])) ?></p><h3><?= e($code) ?></h3></div>
+        <span class="order-state status-pill <?= e($orderPill) ?>"><?= e(!empty($order['returned_at']) ? 'Đã trả hàng' : $statuses[$order['order_status']]) ?></span></header>
     <div class="order-items"><?php foreach ($order['items'] as $item): ?>
         <p><span><?= e($item['quantity']) ?> × <?= e($item['product_name_snapshot']) ?></span>
         <?php if ($order['order_status'] === 'completed' && $order['payment_status'] === 'paid' && isset($reviewLinks[$item['variant_id']])): ?>
@@ -13,7 +22,7 @@
         <div class="order-actions"><a class="soft-button" href="<?= e(url('invoice.php?code=' . rawurlencode($code))) ?>">Xem hóa đơn</a>
             <?php if (in_array($order['order_status'], ['pending', 'confirmed'], true)): ?>
             <form method="post" data-cancel-order action="<?= e(url('account.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="cancel">
-                <input type="hidden" name="code" value="<?= e($code) ?>"><button class="soft-button">Hủy đơn</button></form><?php endif; ?>
+                <input type="hidden" name="code" value="<?= e($code) ?>"><button class="soft-button danger-soft-button">Hủy đơn</button></form><?php endif; ?>
         </div>
     </div>
     <details class="order-panel"><summary>Chi tiết đơn hàng</summary>
@@ -21,7 +30,7 @@
         <?php foreach ($order['items'] as $item): foreach ($item['components'] ?: [$item] as $part): ?>
             <div class="serial-row"><strong><?= e($part['sku_snapshot']) ?></strong>
             <?php foreach ($part['serials'] ?? [] as $serial): ?>
-                <div><?= e($serial['serial_code']) ?> · <?= e($serial['warranty_end_date'] ? 'Bảo hành đến ' . date('d/m/Y', strtotime($serial['warranty_end_date'])) : 'Chưa bắt đầu bảo hành') ?></div>
+                <div><?= e($serial['serial_code']) ?> · <?= e($serial['warranty_end_date'] ? 'Bảo hành đến ' . format_date($serial['warranty_end_date']) : 'Chưa bắt đầu bảo hành') ?></div>
             <?php endforeach; ?>
             <?php if (empty($part['serials'])): ?><small>Chưa ghi nhận serial · <?= e($part['warranty_months']) ?> tháng bảo hành</small><?php endif; ?></div>
         <?php endforeach; endforeach; ?>

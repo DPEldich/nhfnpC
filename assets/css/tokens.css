@@ -130,6 +130,22 @@
   --status-success: #157f3d;
   --status-warning: #b25000;
   --status-danger: #d70015;
+  --media-surface: #fff;
+  --media-surface-opaque: #fff;
+  --media-border: rgba(0, 0, 0, .05);
+  --active-tint-bg: rgba(0, 113, 227, .12);
+  --active-tint-text: #0058b0;
+  --sale-chip-bg: rgba(191, 72, 0, .1);
+  --sale-chip-text: #9e3a00;
+  --thread-active-sub: #515156;
+  --badge-success-bg: rgba(21, 127, 61, .11);
+  --badge-success-text: #0e6b32;
+  --badge-warning-bg: rgba(178, 80, 0, .11);
+  --badge-warning-text: #944000;
+  --badge-danger-bg: rgba(215, 0, 21, .1);
+  --badge-danger-text: #b80012;
+  --badge-neutral-bg: #e8e8ed;
+  --badge-neutral-text: #48484d;
 }
 [data-bs-theme="dark"] {
   --bg-canvas: #000;
@@ -146,8 +162,25 @@
   --status-success: #30d158;
   --status-warning: #ff9f0a;
   --status-danger: #ff453a;
+  --media-surface: #222326;
+  --media-surface-opaque: #eaeaf0;
+  --media-border: rgba(255, 255, 255, .08);
+  --active-tint-bg: rgba(41, 151, 255, .16);
+  --active-tint-text: #47a3ff;
+  --sale-chip-bg: rgba(255, 159, 10, .16);
+  --sale-chip-text: #ffb340;
+  --thread-active-sub: #aeaeb4;
+  --badge-success-bg: rgba(48, 209, 88, .15);
+  --badge-success-text: #34d960;
+  --badge-warning-bg: rgba(255, 159, 10, .15);
+  --badge-warning-text: #ffb340;
+  --badge-danger-bg: rgba(255, 69, 58, .16);
+  --badge-danger-text: #ff8078;
+  --badge-neutral-bg: #2c2c2e;
+  --badge-neutral-text: #c7c7cc;
 }
 [data-bs-theme] {
+  --brand-tracking: -.035em;
   --accent-blue: #0071e3;
   --accent-hover: #0077ed;
   --bs-primary: var(--accent-blue);
@@ -156,6 +189,8 @@
   --bs-body-color: var(--text-primary);
   --bs-body-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Be Vietnam Pro", sans-serif;
 }
-.price, .countdown, .stock, table, .hero-price, progress, .detail-list, .sale-card small {
+.price, .countdown, .stock, table, .hero-price, progress, .detail-list, .sale-card small,
+.promo-bar, .promo-bar strong, .search-result small, .numeric, .bag-btn span, .pos-grid button,
+.money-input, .money-caption {
   font-variant-numeric: tabular-nums;
 }

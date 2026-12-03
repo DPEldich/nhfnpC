@@ -9,8 +9,8 @@ use DomainException;
 
 final class OrderManagement
 {
-    public const STEPS = ['pending' => 'Chờ xác nhận', 'confirmed' => 'Đã xác nhận', 'shipping' => 'Đang giao', 'completed' => 'Hoàn thành'];
-    public const ACTIONS = ['confirm' => 'Xác nhận & giữ serial', 'ship' => 'Xuất kho & giao hàng', 'complete' => 'Hoàn thành đơn',
+    public const STEPS = ['pending' => 'Chờ xác nhận', 'confirmed' => 'Đã xác nhận', 'shipping' => 'Đang giao', 'completed' => 'Hoàn tất'];
+    public const ACTIONS = ['confirm' => 'Xác nhận & giữ serial', 'ship' => 'Xuất kho & giao hàng', 'complete' => 'Hoàn tất đơn',
         'pay' => 'Xác nhận thu tiền', 'cancel' => 'Hủy đơn', 'return' => 'Trả hàng hoàn kho', 'refund' => 'Xác nhận hoàn tiền'];
 
     public static function actions(array $order): array

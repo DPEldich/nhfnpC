@@ -4,7 +4,7 @@
     <section class="build-manager" aria-label="Quản lý cấu hình">
         <label>Cấu hình của bạn<select id="saved-build" class="form-select"><option value="">Cấu hình mới</option></select></label>
         <label>Tên cấu hình<input id="build-name" class="form-control" maxlength="150" value="Cấu hình của tôi"></label>
-        <button class="soft-button" id="save-build">Lưu cấu hình</button><button class="soft-button" id="delete-build" hidden>Xóa cấu hình</button>
+        <button class="soft-button" id="save-build">Lưu cấu hình</button><button class="soft-button danger-soft-button" id="delete-build" hidden>Xóa cấu hình</button>
     </section>
     <p id="build-notice" role="status"></p>
     <div class="studio-grid">
@@ -16,8 +16,11 @@
                     <small>TDP của CPU và GPU, cộng thêm 150 W khi chọn nguồn.</small></div>
                 <ul id="compat-list"></ul>
             </details>
-            <div class="studio-bar"><div><small>Tổng linh kiện · <span id="build-count">0</span></small><strong id="build-total">0 ₫</strong></div>
-                <button class="btn-apple" id="cart-build" disabled>Thêm tất cả vào giỏ</button></div>
+            <div class="studio-bar" id="studio-bar">
+                <p id="cta-conflict" class="cta-conflict" hidden></p>
+                <div class="studio-bar-main"><div><small>Tổng linh kiện · <span id="build-count">0</span></small><strong id="build-total">0 ₫</strong></div>
+                    <button class="btn-apple" id="cart-build" disabled>Thêm tất cả vào giỏ</button></div>
+            </div>
         </div>
         <section class="build-slots"><h2>Linh kiện</h2>
             <?php foreach ($slots as $key => $label): ?>

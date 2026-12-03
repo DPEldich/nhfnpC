@@ -2,7 +2,7 @@
 <!doctype html>
 <html lang="vi" data-bs-theme="light">
 <?php View::partial('store_head', ['pageTitle' => $pageTitle, 'pageStyles' => $pageStyles ?? []]); ?>
-<body>
+<body class="storefront-layout">
     <?php View::partial('header', compact('categories', 'bagCount', 'customer')); ?>
     <main id="main"><?= $content ?></main>
     <?php View::partial('storefront_previews'); ?>

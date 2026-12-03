@@ -2,12 +2,16 @@
   const widget = document.querySelector('.chat-widget');
   const panel = widget.querySelector('.chat-panel');
   const launcher = widget.querySelector('.chat-launcher');
+  const emptyState = widget.querySelector('#chat-empty');
   const log = widget.querySelector('.chat-log');
   const status = widget.querySelector('.chat-status');
   const form = widget.querySelector('form');
   let interval;
   let lastId = 0;
   let thread = null;
+  function syncEmpty() {
+    if (emptyState) emptyState.hidden = log.children.length > 0;
+  }
   function append(items) {
     if (items.length && thread !== items[0].conversation_id) {
       thread = items[0].conversation_id;
@@ -23,6 +27,7 @@
       log.scrollTop = log.scrollHeight;
       lastId = item.id;
     }
+    syncEmpty();
   }
   async function refresh() {
     try {

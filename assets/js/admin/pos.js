@@ -3,8 +3,15 @@
   const catalog = JSON.parse(root.dataset.catalog), serials = JSON.parse(root.dataset.serials);
   const basket = [], box = document.querySelector('#basket'), scan = document.querySelector('#scan');
   const modal = new bootstrap.Modal('#preview');
-  const money = n => new Intl.NumberFormat('vi-VN').format(n) + ' ₫';
-  let total = 0, token, version = 0;
+  const previewBtn = document.querySelector('#preview-btn') || form.querySelector('button.btn-apple');
+  const money = n => {
+    const num = Number(n) || 0;
+    return (num < 0 ? '−' : '') + new Intl.NumberFormat('vi-VN').format(Math.abs(num)) + ' ₫';
+  };
+  let total = 0, token, version = 0, submittingPreview = false;
+  function syncSubmit() {
+    if (previewBtn) previewBtn.disabled = submittingPreview || basket.length === 0;
+  }
   function error(message) {
     const el = document.querySelector('#pos-error');
     el.textContent = message; el.hidden = !message;
@@ -49,10 +56,11 @@
           select.onchange=()=>{line.serials[id][i]=select.value;}; label.append(select);row.append(label);
         }
       }
-      const remove=document.createElement('button'); remove.type='button';remove.className='subtle-button'; remove.textContent='Bỏ món';
+      const remove=document.createElement('button'); remove.type='button';remove.className='subtle-button danger-outline-btn'; remove.textContent='Bỏ món';
       remove.onclick=()=>{basket.splice(index,1);render();};row.append(remove);box.append(row);
     });
     if(!basket.length) box.textContent='Giỏ hàng đang trống.';
+    syncSubmit();
     estimate();
   }
   function add(v,s){
@@ -72,7 +80,10 @@
   }; form.elements.coupon.onchange=estimate; form.elements.method.onchange=change; form.elements.cash.oninput=change;
   form.onsubmit=async e=>{
     e.preventDefault();
+    if(submittingPreview || !basket.length) return;
     if([...box.querySelectorAll('select')].some(s=>!s.value)){error('Chọn serial giao thật cho từng món.');return;}
+    submittingPreview=true;
+    syncSubmit();
     try {
       const q=await call('preview');token=q.token;
       const summary=document.querySelector('#summary');
@@ -83,9 +94,12 @@
       }
       modal.show();
     } catch(e){error(e.message);}
+    finally { submittingPreview=false; syncSubmit(); }
   };
   document.querySelector('#pay').onclick=async e=>{
-    const b=e.currentTarget;b.disabled=true;
+    const b=e.currentTarget;
+    if(b.disabled) return;
+    b.disabled=true;
     try { location.assign((await call('pay')).url); } catch(e){modal.hide();error(e.message);b.disabled=false;}
   };
   render();

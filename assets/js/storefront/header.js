@@ -2,11 +2,23 @@
   const buttons = [...document.querySelectorAll('[data-curtain]')];
   const shade = document.querySelector('.curtain-shade');
   const field = document.getElementById('live-search');
+  const clearBtn = document.getElementById('search-clear');
+  const advancedLink = document.getElementById('search-advanced');
   const results = document.getElementById('search-results');
   const status = document.getElementById('search-status');
   let active = null;
   let timer;
   let request;
+  function syncSearchUi() {
+    const q = field.value.trim();
+    if (clearBtn) clearBtn.hidden = field.value.length === 0;
+    if (advancedLink) {
+      const target = new URL(advancedLink.dataset.baseHref || advancedLink.href, document.baseURI);
+      if (q) target.searchParams.set('q', q);
+      else target.searchParams.delete('q');
+      advancedLink.href = target;
+    }
+  }
   function resetSearch() {
     clearTimeout(timer);
     request?.abort();
@@ -15,13 +27,15 @@
   }
   function close(restoreFocus = true) {
     if (!active) return;
-    document.getElementById(active.dataset.curtain).hidden = true;
-    active.setAttribute('aria-expanded', 'false');
-    if (restoreFocus) active.focus();
+    const trigger = active;
     active = null;
+    document.getElementById(trigger.dataset.curtain).hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
     shade.hidden = true;
     resetSearch();
     field.value = '';
+    syncSearchUi();
+    if (restoreFocus) trigger.focus();
   }
   buttons.forEach(button => button.addEventListener('click', () => {
     const toggleOff = active === button;
@@ -37,7 +51,24 @@
   }));
   shade.addEventListener('click', () => close());
   document.querySelector('[data-close-curtain]').addEventListener('click', () => close());
-  document.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
+  clearBtn?.addEventListener('click', () => {
+    field.value = '';
+    resetSearch();
+    syncSearchUi();
+    field.focus();
+  });
+  field.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && field.value.trim() && advancedLink) {
+      event.preventDefault();
+      location.assign(advancedLink.href);
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && active) {
+      event.preventDefault();
+      close(true);
+    }
+  });
   document.addEventListener('focusin', event => {
     if (active && !event.target.closest('.site-header')) close(false);
   });
@@ -51,6 +82,7 @@
   window.matchMedia('(max-width: 991px)').addEventListener('change', () => close(false));
   field.addEventListener('input', () => {
     resetSearch();
+    syncSearchUi();
     const query = field.value.trim();
     if (!query) return;
     const controller = new AbortController();
@@ -69,6 +101,7 @@
           const img = document.createElement('img');
           img.src = item.image_url;
           img.alt = '';
+          if (/\.(jpe?g)$/i.test(item.image_url)) img.dataset.opaque = '1';
           const text = document.createElement('span');
           text.textContent = item.name;
           const price = document.createElement('small');

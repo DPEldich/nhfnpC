@@ -4,6 +4,7 @@
   const field = name => form.elements.namedItem(name);
   const sort = document.querySelector('#catalog-sort');
   const sidebar = document.querySelector('#filter-sheet');
+  const filterToggle = document.querySelector('#filter-sheet-toggle');
   const facets = document.querySelector('#technical-filters');
   const grid = document.querySelector('#catalog-grid');
   const status = document.querySelector('#catalog-status');
@@ -23,6 +24,11 @@
   function clearAttributes(params) {
     for (const key of [...params.keys()]) if (key.startsWith('attr_')) params.delete(key);
   }
+  function categoryLabel(slug) {
+    if (!slug) return '';
+    const link = sidebar.querySelector(`[data-category="${CSS.escape(slug)}"]`);
+    return link ? link.textContent.trim() : slug;
+  }
   async function fetchProducts(params, signal) {
     const { data, meta } = await apiFetch(href(params), { signal });
     const options = new Map();
@@ -39,20 +45,38 @@
       facets: options,
     };
   }
-  function syncControls() {
-    for (const key of ['q', 'category', 'brand', 'min_price', 'max_price']) field(key).value = current.get(key) || '';
-    field('max_price').setCustomValidity('');
-    sort.value = current.get('sort') || 'newest';
-    document.querySelector('#facet-brand').value = field('brand').value;
-    const preset = document.querySelector('#price-preset');
-    const range = [field('min_price').value, field('max_price').value].join(',');
-    preset.value = range === ',' ? '' : [...preset.options].some(o => o.value === range) ? range : 'custom';
+  function syncCategoryTree() {
+    const activeCat = current.get('category') || '';
+    field('category').value = activeCat;
     for (const link of sidebar.querySelectorAll('[data-category]')) {
-      if (link.dataset.category === field('category').value) {
+      if (link.dataset.category === activeCat) {
         link.setAttribute('aria-current', 'true');
         const branch = link.closest('.tree-branch');
         if (branch) branch.open = true;
       } else link.removeAttribute('aria-current');
+    }
+  }
+  function syncControls(includeTextInputs = false) {
+    if (includeTextInputs) {
+      for (const key of ['q', 'min_price', 'max_price']) {
+        const el = field(key);
+        if (el && document.activeElement !== el) el.value = current.get(key) || '';
+      }
+    }
+    field('max_price').setCustomValidity('');
+    field('brand').value = current.get('brand') || '';
+    sort.value = current.get('sort') || 'newest';
+    syncCategoryTree();
+  }
+  function syncFilterBadge() {
+    let count = 0;
+    for (const [k, v] of current) {
+      if (v && k !== 'page' && k !== 'sort') count++;
+    }
+    catalog.dataset.activeFilters = String(count);
+    if (filterToggle) {
+      filterToggle.dataset.activeCount = String(count);
+      filterToggle.textContent = count > 0 ? `Bộ lọc (${count})` : 'Bộ lọc';
     }
   }
   function renderFacets(options) {
@@ -63,6 +87,7 @@
       label.textContent = spec.name;
       const select = document.createElement('select');
       select.className = 'form-select';
+      select.name = 'attr_' + code;
       select.dataset.code = code;
       select.add(new Option('Tất cả', ''));
       for (const value of [...spec.values].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }))) {
@@ -80,20 +105,26 @@
     for (const [key, value] of current) {
       let title;
       if (key === 'q') title = 'Tên: ' + value;
-      if (['category', 'brand'].includes(key)) title = field(key).selectedOptions[0]?.textContent || value;
+      if (key === 'category') title = categoryLabel(value);
+      if (key === 'brand') title = field('brand').selectedOptions[0]?.textContent || value;
       if (key === 'min_price') title = 'Từ ' + formatVnd(value);
       if (key === 'max_price') title = 'Đến ' + formatVnd(value);
       if (key.startsWith('attr_')) title = (options.get(key.slice(5))?.name || 'Thông số') + ': ' + value;
       if (!title) continue;
       const button = document.createElement('button');
+      button.type = 'button';
       button.textContent = title + ' ×';
       button.setAttribute('aria-label', 'Bỏ lọc ' + title);
-      button.addEventListener('click', () => change(params => {
-        params.delete(key);
-        if (key === 'category') clearAttributes(params);
-      }));
+      button.addEventListener('click', () => {
+        if (['q', 'min_price', 'max_price'].includes(key) && field(key)) field(key).value = '';
+        change(params => {
+          params.delete(key);
+          if (key === 'category') clearAttributes(params);
+        });
+      });
       chips.append(button);
     }
+    syncFilterBadge();
   }
   function renderResults({ items, meta }) {
     grid.replaceChildren();
@@ -104,7 +135,9 @@
       const target = new URL(item.url, document.baseURI);
       target.searchParams.set('sku', item.variant.sku);
       link.href = target;
-      card.querySelector('img').src = item.variant.image_url;
+      const img = card.querySelector('img');
+      img.src = item.variant.image_url;
+      if (/\.(jpe?g)$/i.test(item.variant.image_url)) img.dataset.opaque = '1';
       const brandNode = card.querySelector('.product-brand');
       brandNode.textContent = item.brand_name || item.brand;
       if (item.variant.is_flash_sale) {
@@ -114,10 +147,17 @@
         brandNode.append(' ', tag);
       }
       card.querySelector('strong').textContent = item.name;
-      card.querySelector('.price').textContent = formatVnd(item.variant.price);
+      const priceEl = card.querySelector('.price');
+      priceEl.textContent = formatVnd(item.variant.price);
+      if (item.variant.is_flash_sale && Number(item.variant.original_price) > Number(item.variant.price)) {
+        const del = document.createElement('del');
+        del.textContent = formatVnd(item.variant.original_price);
+        priceEl.append(' ', del);
+      }
       grid.append(card);
     }
     status.textContent = meta.total ? meta.total + ' sản phẩm · Trang ' + meta.page + '/' + meta.totalPages : 'Không tìm thấy sản phẩm phù hợp.';
+    catalog.dataset.state = meta.total ? 'ready' : 'empty';
     const pages = document.querySelector('#catalog-pages');
     pages.replaceChildren();
     if (meta.totalPages <= 1) return;
@@ -140,7 +180,9 @@
     request?.abort();
     const controller = new AbortController();
     request = controller;
-    syncControls();
+    syncControls(false);
+    syncFilterBadge();
+    catalog.dataset.state = 'loading';
     grid.setAttribute('aria-busy', 'true');
     try {
       const result = await fetchProducts(current, controller.signal);
@@ -154,6 +196,7 @@
       if (!controller.signal.aborted) {
         grid.replaceChildren();
         document.querySelector('#catalog-pages').replaceChildren();
+        catalog.dataset.state = 'error';
         status.textContent = 'Không thể tải sản phẩm. Hãy nhấn Áp dụng để thử lại.';
       }
     } finally { if (!controller.signal.aborted) grid.removeAttribute('aria-busy'); }
@@ -175,34 +218,49 @@
       return;
     }
     change(p => {
-      if ((p.get('category') || '') !== field('category').value) clearAttributes(p);
-      for (const [key, value] of new FormData(form)) set(p, key, value.trim());
+      for (const [key, value] of new FormData(form)) {
+        const clean = String(value).trim();
+        if (key === 'sort') set(p, 'sort', clean === 'newest' ? '' : clean);
+        else set(p, key, clean);
+      }
     });
+    bootstrap.Offcanvas.getInstance(sidebar)?.hide();
   });
   catalog.addEventListener('click', event => {
     if (event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const link = event.target.closest('[data-category], .reset-filter, .pager a');
     if (!link) return;
     event.preventDefault();
-    change(p => {
-      if (link.matches('.reset-filter')) for (const key of [...p.keys()]) p.delete(key);
-      else if (link.matches('[data-category]')) { set(p, 'category', link.dataset.category); clearAttributes(p); }
-      else set(p, 'page', new URL(link.href).searchParams.get('page'));
-    });
-    if (link.closest('.pager')) document.querySelector('#result-title').scrollIntoView({ block: 'start' });
+    if (link.matches('.reset-filter')) {
+      for (const key of ['q', 'min_price', 'max_price']) field(key).value = '';
+      change(p => { for (const key of [...p.keys()]) p.delete(key); });
+      bootstrap.Offcanvas.getInstance(sidebar)?.hide();
+      return;
+    }
+    if (link.matches('[data-category]')) {
+      change(p => {
+        set(p, 'category', link.dataset.category);
+        clearAttributes(p);
+      });
+      return;
+    }
+    change(p => set(p, 'page', new URL(link.href).searchParams.get('page')));
+    document.querySelector('#result-title').scrollIntoView({ block: 'start' });
   });
   sort.addEventListener('change', () => change(p => set(p, 'sort', sort.value === 'newest' ? '' : sort.value)));
   sidebar.addEventListener('change', event => {
     const select = event.target;
+    if (!select.matches('select')) return;
     change(p => {
       if (select.dataset.code) set(p, 'attr_' + select.dataset.code, select.value);
       if (select.id === 'facet-brand') set(p, 'brand', select.value);
-      if (select.id === 'price-preset') {
-        const [min, max] = select.value.split(',');
-        set(p, 'min_price', min); set(p, 'max_price', max);
-      }
     });
   });
-  window.addEventListener('popstate', () => { current = new URLSearchParams(location.search); refresh(); });
+  window.addEventListener('popstate', () => {
+    current = new URLSearchParams(location.search);
+    for (const key of ['q', 'min_price', 'max_price']) field(key).value = current.get(key) || '';
+    refresh();
+  });
+  for (const key of ['q', 'min_price', 'max_price']) field(key).value = current.get(key) || '';
   refresh();
 })();

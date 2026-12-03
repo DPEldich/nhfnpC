@@ -11,6 +11,8 @@
     qtyInput.value = String(val);
   }
   function showPhoto(src, alt) {
+    if (/\.(jpe?g)(\?|$)/i.test(src)) photo.dataset.opaque = '1';
+    else delete photo.dataset.opaque;
     photo.src = src;
     photo.alt = alt;
     thumbnails.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.photo === src)));

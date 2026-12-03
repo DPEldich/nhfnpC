@@ -14,12 +14,12 @@ $path = 'product.php?' . http_build_query(['slug' => $product['slug'], 'sku' => 
     <?php if ($error): ?><p class="alert alert-danger" role="alert"><?= e($error) ?></p><?php endif; ?>
     <section class="detail-hero" id="overview">
         <div class="gallery">
-            <div class="gallery-main"><img id="gallery-photo" src="<?= e(asset($selected['image_url'])) ?>" alt="<?= e($product['name'] . ' — ' . $selected['variant_name']) ?>"></div>
+            <div class="gallery-main"><img id="gallery-photo" src="<?= e(asset($selected['image_url'])) ?>" alt="<?= e($product['name'] . ' — ' . $selected['variant_name']) ?>"<?= is_opaque_image($selected['image_url']) ? ' data-opaque="1"' : '' ?>></div>
             <?php if (count($product['images']) > 1): ?><div class="gallery-strip" aria-label="Ảnh sản phẩm">
                 <?php foreach ($product['images'] as $i => $photo): ?>
                     <button type="button" data-photo="<?= e(asset($photo['image_url'])) ?>" data-owner="<?= e($photo['variant_id']) ?>"
                             aria-pressed="<?= e($photo['image_url'] === $selected['image_url'] ? 'true' : 'false') ?>" aria-label="Xem ảnh <?= e($i + 1) ?>">
-                        <img src="<?= e(asset($photo['image_url'])) ?>" alt="">
+                        <img src="<?= e(asset($photo['image_url'])) ?>" alt=""<?= is_opaque_image($photo['image_url']) ? ' data-opaque="1"' : '' ?>>
                     </button>
                 <?php endforeach; ?>
             </div><?php endif; ?>

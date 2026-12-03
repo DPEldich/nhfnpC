@@ -6,13 +6,16 @@
 <?php if ($error): ?><p role="alert" class="alert alert-danger"><?= e($error) ?></p><?php endif; ?>
 <?php if ($flash): ?><p role="status" class="alert alert-success" data-flash><?= e($flash) ?></p><?php endif; ?>
 <div class="kpi-grid">
-    <?php foreach ([
-        ['Tổng thu', 'income', 'arrow-up-right', format_vnd($totals['income']), $counts['income'] . ' giao dịch thu'],
-        ['Tổng chi', 'expense', 'arrow-up-right', format_vnd($totals['expense']), $counts['expense'] . ' giao dịch chi'],
-        ['Dòng tiền ròng', 'net', 'sliders2', format_vnd($totals['income'] - $totals['expense']), 'Tổng thu trừ tổng chi'],
-        ['Chờ xử lý', 'queue', 'clock', $pending . ' / ' . $open, 'Đơn chờ duyệt / Bảo hành mở'],
-    ] as [$label, $class, $icon, $value, $caption]): ?>
-        <article class="kpi"><div class="kpi-label"><span class="kpi-icon <?= e($class) ?>"><?php View::partial('icon', ['name' => $icon]); ?></span><?= e($label) ?></div>
+    <?php
+        $net = $totals['income'] - $totals['expense'];
+        foreach ([
+            ['Tổng thu', 'income', 'arrow-up-right', format_vnd($totals['income']), $counts['income'] . ' giao dịch thu', ''],
+            ['Tổng chi', 'expense', 'arrow-up-right', format_vnd($totals['expense']), $counts['expense'] . ' giao dịch chi', ''],
+            ['Dòng tiền ròng', 'net', 'sliders2', format_vnd($net), 'Tổng thu trừ tổng chi', $net < 0 ? 'Âm ròng' : ''],
+            ['Chờ xử lý', 'queue', 'clock', $pending . ' / ' . $open, 'Đơn chờ duyệt / Bảo hành mở', ''],
+        ] as [$label, $class, $icon, $value, $caption, $alertBadge]):
+    ?>
+        <article class="kpi<?= $alertBadge !== '' ? ' kpi-negative' : '' ?>"><div class="kpi-label"><span class="kpi-icon <?= e($class) ?>"><?php View::partial('icon', ['name' => $icon]); ?></span><?= e($label) ?><?php if ($alertBadge !== ''): ?><span class="status-pill status-danger kpi-badge"><?= e($alertBadge) ?></span><?php endif; ?></div>
             <strong><?= e($value) ?></strong><small><?= e($caption) ?></small></article>
     <?php endforeach; ?>
 </div>
@@ -34,7 +37,7 @@
     <div class="panel-heading"><h2 id="journal-heading">Nhật ký giao dịch</h2><span class="muted"><?= e(count($journal)) ?> giao dịch</span></div>
     <div class="table-responsive"><table class="admin-table"><thead><tr><th>Ngày ghi sổ</th><th>Chứng từ / Nội dung</th><th>Loại</th><th class="numeric">Số tiền</th></tr></thead>
         <tbody><?php foreach ($journal as $row): ?><tr>
-            <td class="nowrap"><?= e(date('d/m/Y', strtotime($row['transaction_date']))) ?><small><?= e(substr($row['transaction_date'], 11, 5)) ?></small></td>
+            <td class="nowrap"><?= e(format_datetime($row['transaction_date'])) ?></td>
             <td><strong><?= e($row['transaction_code']) ?></strong><small><?= e($row['description']) ?></small></td>
             <td><span class="ledger-type <?= e($row['type']) ?>"><?= $row['type'] === 'income' ? 'Thu' : 'Chi' ?></span></td>
             <td class="numeric"><?= e(format_vnd($row['amount'])) ?></td></tr><?php endforeach; ?></tbody>

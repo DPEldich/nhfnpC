@@ -1,6 +1,7 @@
 const vndFormatter = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
 function formatVnd(amount) {
-  return vndFormatter.format(amount) + ' ₫';
+  const num = Number(amount) || 0;
+  return (num < 0 ? '−' : '') + vndFormatter.format(Math.abs(num)) + ' ₫';
 }
 function escapeHtml(value) {
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };

@@ -34,6 +34,7 @@ final class CheckoutController
         if (!$quote['count']) Response::redirect('cart.php');
         View::render('storefront/checkout', [
             'pageTitle' => 'Thanh toán — nhfnpC', 'buyer' => $buyer, 'quote' => $quote,
+            'bagCount' => $quote['count'],
             'preview' => $cart->quote(true), 'addresses' => BuyerOrders::addresses($buyer['id']),
             'payments' => BuyerOrders::PAYMENTS, 'error' => $error, 'entered' => $_POST,
             'pageScripts' => ['storefront/checkout.js'],

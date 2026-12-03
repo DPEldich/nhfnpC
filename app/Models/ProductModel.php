@@ -469,6 +469,7 @@ final class ProductModel
                        b.slug AS brand_slug, b.name AS brand_name,
                        c.slug AS category_slug, c.parent_id AS category_parent_id,
                        pv.id AS variant_id, pv.sku, pv.is_default, pv.image_url,
+                       pv.price AS list_price,
                        ({$effectiveExpr}) AS effective_price,
                        (fs_a.flash_price IS NOT NULL AND fs_a.flash_price < COALESCE(pv.sale_price, pv.price)) AS is_flash_sale,
                        ROW_NUMBER() OVER (PARTITION BY p.id ORDER BY pv.is_default DESC, pv.id ASC) AS rn
@@ -484,12 +485,16 @@ final class ProductModel
         $items = [];
         foreach ($pageRows as $row) {
             $parentId = $row['category_parent_id'] === null ? null : (int) $row['category_parent_id'];
+            $effectivePrice = self::num($row['effective_price']);
+            $listPrice = self::num($row['list_price']);
+            $isFlash = (bool) $row['is_flash_sale'];
             $variant = [
                 'id' => (int) $row['variant_id'],
                 'sku' => $row['sku'],
                 'is_default' => (int) $row['is_default'],
-                'price' => self::num($row['effective_price']),
-                'is_flash_sale' => (bool) $row['is_flash_sale'],
+                'price' => $effectivePrice,
+                'original_price' => ($isFlash && $listPrice > $effectivePrice) ? $listPrice : null,
+                'is_flash_sale' => $isFlash,
                 'image_url' => $row['image_url'],
             ];
             $items[] = [

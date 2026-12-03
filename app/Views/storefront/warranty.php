@@ -40,13 +40,13 @@
         </nav><?php endif; ?>
         <div class="coverage-grid">
             <section class="coverage-card">
-                <img class="device-image" src="<?= e(asset($device['image'])) ?>" alt="">
+                <img class="device-image" src="<?= e(asset($device['image'])) ?>" alt=""<?= is_opaque_image($device['image']) ? ' data-opaque="1"' : '' ?>>
                 <p class="eyebrow">Thiết bị của bạn</p><h2><?= e($device['name']) ?></h2>
                 <dl class="device-specs">
                     <dt>SKU</dt><dd><?= e($device['sku']) ?></dd>
                     <?php if ($device['serial_code']): ?><dt>Serial</dt><dd><?= e($device['serial_code']) ?></dd><?php endif; ?>
-                    <dt>Bắt đầu bảo hành</dt><dd><?= e($device['start'] ? date('d/m/Y', strtotime($device['start'])) : 'Chưa ghi nhận') ?></dd>
-                    <dt>Hạn bảo hành</dt><dd><?= e($device['end'] ? date('d/m/Y', strtotime($device['end'])) : 'Chưa ghi nhận') ?></dd>
+                    <dt>Bắt đầu bảo hành</dt><dd><?= e(format_date($device['start'], 'Chưa ghi nhận')) ?></dd>
+                    <dt>Hạn bảo hành</dt><dd><?= e(format_date($device['end'], 'Chưa ghi nhận')) ?></dd>
                     <dt>Nhà cung cấp</dt><dd><?= e($device['supplier']) ?></dd>
                 </dl>
                 <h3>Gửi yêu cầu bảo hành mới</h3>

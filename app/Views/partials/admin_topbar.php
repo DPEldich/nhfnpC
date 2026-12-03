@@ -1,7 +1,7 @@
 <?php use App\Core\View; ?>
 <header class="admin-topbar">
     <button class="icon-btn d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#admin-menu" aria-controls="admin-menu" aria-label="Mở menu"><?php View::partial('icon', ['name' => 'list']); ?></button>
-    <span class="admin-crumb"><span>Quản trị</span> / <strong><?= e($pageTitle) ?></strong></span>
+    <span class="admin-crumb"><span class="crumb-parent">Quản trị <span aria-hidden="true">/</span> </span><strong><?= e($pageTitle) ?></strong></span>
     <div class="admin-tools">
         <a class="store-link" href="<?= e(url('index.php')) ?>">Xem cửa hàng ›</a>
         <?php View::partial('admin_theme'); ?>

@@ -20,10 +20,17 @@
     </form>
 </section>
 <section class="report-panel"><div class="panel-heading"><h2>Danh sách đơn hàng</h2><span class="muted"><?= e(count($rows)) ?> đơn</span></div>
-<div class="table-responsive"><table class="admin-table ops-table"><thead><tr><th>Đơn hàng</th><th>Khách hàng</th><th>Giao hàng</th><th>Tổng tiền</th><th>Tình trạng</th><th></th></tr></thead><tbody>
-<?php foreach ($rows as $r): ?><tr><td><strong><?= e($r['order_code']) ?></strong><small><?= e(date('d/m/Y H:i', strtotime($r['created_at']))) ?> · <?= $r['order_channel'] === 'online' ? 'Online' : 'POS' ?></small></td>
+<div class="table-responsive"><table class="admin-table ops-table"><thead><tr><th>Đơn hàng</th><th>Khách hàng</th><th>Giao hàng</th><th class="numeric">Tổng tiền</th><th>Tình trạng</th><th></th></tr></thead><tbody>
+<?php foreach ($rows as $r):
+    $ordBadge = !empty($r['returned_at']) ? 'status-warning' : match ($r['order_status']) {
+        'completed' => 'status-success',
+        'pending' => 'status-warning',
+        'cancelled' => 'status-danger',
+        default => 'status-info',
+    };
+?><tr><td><strong><?= e($r['order_code']) ?></strong><small><?= e(format_datetime($r['created_at'])) ?> · <?= $r['order_channel'] === 'online' ? 'Online' : 'POS' ?></small></td>
 <td><?= e($r['customer_name']) ?><small><?= e($r['customer_phone']) ?></small></td><td><?= e($r['district'] ?: 'Tại quầy') ?><small><?= e($r['province']) ?></small></td>
-<td class="nowrap"><?= e(format_vnd($r['total_amount'])) ?></td><td><?= e(!empty($r['returned_at']) ? 'Đã trả hàng' : $statuses[$r['order_status']]) ?></td>
+<td class="numeric"><?= e(format_vnd($r['total_amount'])) ?></td><td><span class="status-pill <?= e($ordBadge) ?>"><?= e(!empty($r['returned_at']) ? 'Đã trả hàng' : $statuses[$r['order_status']]) ?></span></td>
 <td><a class="ops-link" href="<?= e(url('admin/orders.php?' . http_build_query($query + ['selected' => $r['order_code']]) . '#order-panel')) ?>">Xử lý ›</a></td></tr><?php endforeach; ?>
 </tbody></table></div><?php if (!$rows): ?><p class="empty-state">Không có đơn hàng phù hợp.</p><?php endif; ?></section>
 <?php if ($order): View::partial('admin_order_panel', compact('order','actions','labels','steps','path')); endif; ?>

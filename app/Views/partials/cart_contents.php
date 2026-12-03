@@ -7,7 +7,7 @@
     <?php foreach ($quote['items'] as $line): ?>
         <article class="bag-row">
             <a href="<?= e(url('product.php?' . http_build_query(['slug' => $line['slug'], 'sku' => $line['sku_snapshot']]))) ?>">
-                <img src="<?= e(asset($line['image_url'])) ?>" alt="<?= e($line['product_name_snapshot']) ?>"></a>
+                <img src="<?= e(asset($line['image_url'])) ?>" alt="<?= e($line['product_name_snapshot']) ?>"<?= is_opaque_image($line['image_url']) ? ' data-opaque="1"' : '' ?>></a>
             <div class="bag-detail"><h3><?= e($line['product_name_snapshot']) ?></h3>
                 <p><?= e($line['variant_name']) ?></p>
                 <?php if ($line['flash_sale_item_id']): ?><span class="sale-note">Flash Sale · Tối đa <?= e($line['max_per_user']) ?>/khách</span><?php endif; ?>
@@ -16,7 +16,7 @@
                     <?= csrf_field() ?><input type="hidden" name="sku" value="<?= e($line['sku_snapshot']) ?>">
                     <div class="stepper"><button name="action" value="minus" aria-label="Giảm số lượng">−</button>
                         <span><?= e($line['quantity']) ?></span><button name="action" value="plus" aria-label="Tăng số lượng">+</button></div>
-                    <button class="link-control" name="action" value="remove">Xóa</button>
+                    <button class="link-control danger-link" name="action" value="remove">Xóa</button>
                 </form>
             </div><strong class="line-price"><?= e(format_vnd($line['line_total'])) ?></strong>
         </article>

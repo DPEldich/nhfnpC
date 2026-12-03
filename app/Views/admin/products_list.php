@@ -25,15 +25,15 @@
 <section class="report-panel">
     <div class="panel-heading"><h2>Danh sách sản phẩm</h2><span class="muted"><?= e(count($rows)) ?> sản phẩm</span></div>
     <div class="table-responsive"><table class="admin-table product-list">
-        <thead><tr><th>Sản phẩm / SKU mặc định</th><th>Danh mục</th><th>Giá niêm yết</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+        <thead><tr><th>Sản phẩm / SKU mặc định</th><th>Danh mục</th><th class="numeric">Giá niêm yết</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
         <tbody><?php foreach ($rows as $p): $v = $p['default_variant']; ?><tr>
-            <td><div class="product-summary"><img src="<?= e(asset($v['image_url'])) ?>" alt="" loading="lazy">
+            <td><div class="product-summary"><img src="<?= e(asset($v['image_url'])) ?>" alt="" loading="lazy"<?= is_opaque_image($v['image_url']) ? ' data-opaque="1"' : '' ?>>
                 <div><strong><?= e($p['name']) ?></strong><small><?= e($v['sku']) ?> · <?= e(count($p['variants'])) ?> SKU</small></div></div></td>
             <td><?= e($p['category_name']) ?><small><?= e($p['brand']) ?></small></td>
-            <td class="nowrap"><?= e(format_vnd($v['price'])) ?></td>
-            <td><span class="product-status <?= $p['is_active'] ? 'visible-product' : '' ?>"><?= $p['is_active'] ? 'Đang hiển thị' : 'Đã ẩn' ?></span></td>
-            <td><div class="row-actions"><a href="<?= e(url('admin/product-form.php?slug=' . rawurlencode($p['slug']))) ?>">Sửa</a>
-                <button type="button" data-bs-toggle="modal" data-bs-target="#remove-product" data-id="<?= e($p['id']) ?>"
+            <td class="numeric"><?= e(format_vnd($v['price'])) ?></td>
+            <td><span class="status-pill <?= $p['is_active'] ? 'status-success' : 'status-neutral' ?>"><?= $p['is_active'] ? 'Đang hiển thị' : 'Đã ẩn' ?></span></td>
+            <td><div class="row-actions"><a class="ops-link" href="<?= e(url('admin/product-form.php?slug=' . rawurlencode($p['slug']))) ?>">Sửa</a>
+                <button type="button" class="<?= $p['has_sold'] ? 'row-action-hide' : 'row-action-delete' ?>" data-bs-toggle="modal" data-bs-target="#remove-product" data-id="<?= e($p['id']) ?>"
                     data-name="<?= e($p['name']) ?>" data-revision="<?= e($p['revision'] ?? 0) ?>" data-has-sold="<?= e((int)$p['has_sold']) ?>"
                     <?= !$p['is_active'] && $p['has_sold'] ? 'disabled' : '' ?>><?= $p['has_sold'] ? 'Ẩn' : 'Xóa' ?></button></div></td>
         </tr><?php endforeach; ?></tbody>

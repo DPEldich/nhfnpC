@@ -44,6 +44,7 @@
     const show = input.type === 'password';
     input.type = show ? 'text' : 'password';
     button.textContent = show ? 'Ẩn' : 'Hiện';
+    button.setAttribute('aria-pressed', String(show));
     button.setAttribute('aria-label', button.textContent + ' ' + input.labels[0].textContent.toLowerCase());
   }));
   form.addEventListener('submit', async event => {

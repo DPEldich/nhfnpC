@@ -89,6 +89,48 @@
     document.querySelectorAll('#variants [data-remove]').forEach(button => { button.disabled = variants.size === 1; });
   }
 
+  function normalizeMoney(raw) {
+    let s = String(raw ?? '').replace(/[\s₫]/g, '');
+    if (!s) return '';
+    if (/^\d{1,3}(?:\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    else if (/^\d{1,3}(?:,\d{3})+$/.test(s)) s = s.replace(/,/g, '');
+    else if (/^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,13},\d{1,2}$/.test(s)) s = s.replace(',', '.');
+    if (/^\d{1,13}(?:\.\d{1,2})?$/.test(s)) {
+      return s.replace(/\.00$/, '');
+    }
+    return null;
+  }
+
+  function formatGroupedMoney(canonical) {
+    if (!canonical) return '';
+    const [intPart, decPart] = canonical.split('.');
+    const grouped = Number(intPart).toLocaleString('vi-VN');
+    return decPart && Number(decPart) > 0 ? grouped + ',' + decPart : grouped;
+  }
+
+  function syncMoneyRow(row, input, variant, field, formatInput = false) {
+    const raw = input.value;
+    const caption = row.querySelector('[data-money-caption="' + field + '"]');
+    if (!raw.trim()) {
+      variant[field] = '';
+      input.setCustomValidity('');
+      if (caption) caption.textContent = '';
+      return;
+    }
+    const clean = normalizeMoney(raw);
+    if (clean === null) {
+      variant[field] = raw.trim();
+      input.setCustomValidity('Nhập số tiền hợp lệ.');
+      if (caption) caption.textContent = '';
+      return;
+    }
+    input.setCustomValidity('');
+    variant[field] = clean;
+    if (formatInput) input.value = formatGroupedMoney(clean);
+    if (caption) caption.textContent = formatGroupedMoney(clean) + ' ₫';
+  }
+
   function addVariant(initial = {}) {
     const key = initial.id ? 'v' + initial.id : 'n' + ++nextVariant;
     const variant = {sku: '', variant_name: 'Mặc định', price: '', sale_price: '', ...initial,
@@ -98,11 +140,25 @@
     const row = document.querySelector('#variant-template').content.firstElementChild.cloneNode(true);
     for (const input of row.querySelectorAll('[data-field]')) {
       const field = input.dataset.field;
+      const isMoney = field === 'price' || field === 'sale_price';
       input.value = variant[field] ?? '';
+      if (isMoney) {
+        syncMoneyRow(row, input, variant, field, true);
+      } else {
+        input.title = input.value;
+      }
       input.addEventListener('input', () => {
-        variant[field] = input.value;
-        if (field === 'sku' || field === 'variant_name') syncScopes();
+        if (isMoney) {
+          syncMoneyRow(row, input, variant, field, false);
+        } else {
+          variant[field] = input.value;
+          input.title = input.value;
+          if (field === 'sku' || field === 'variant_name') syncScopes();
+        }
       });
+      if (isMoney) {
+        input.addEventListener('blur', () => syncMoneyRow(row, input, variant, field, true));
+      }
     }
     const radio = row.querySelector('input[type=radio]');
     radio.value = key;
@@ -129,11 +185,18 @@
     for (const item of variant.components) {
       const row = document.querySelector('#part-template').content.firstElementChild.cloneNode(true);
       const select = row.querySelector('select');
+      const caption = row.querySelector('[data-part-caption]');
       select.add(new Option('Chọn SKU linh kiện', ''));
       for (const p of Object.values(parts)) select.add(new Option(p.label, p.id));
       select.required = true;
       select.value = item.component_variant_id;
-      select.addEventListener('change', () => { item.component_variant_id = select.value; });
+      const syncCaption = () => {
+        const text = select.value ? (select.selectedOptions[0]?.textContent || '') : '';
+        select.title = text;
+        if (caption) caption.textContent = text;
+      };
+      syncCaption();
+      select.addEventListener('change', () => { item.component_variant_id = select.value; syncCaption(); });
       const qty = row.querySelector('input');
       qty.value = item.quantity;
       qty.addEventListener('input', () => { item.quantity = qty.value; });
@@ -177,7 +240,7 @@
       radio.addEventListener('change', () => { thumbnail = key; });
       label.append(radio, ' Đại diện');
       const remove = document.createElement('button');
-      remove.type = 'button'; remove.className = 'text-action'; remove.textContent = 'Xóa ảnh';
+      remove.type = 'button'; remove.className = 'text-action danger-text'; remove.textContent = 'Xóa ảnh';
       remove.addEventListener('click', () => {
         photos.delete(key);
         if (thumbnail === key) thumbnail = photos.keys().next().value || '';
@@ -238,7 +301,11 @@
     if (!photos.size) { showError('Thêm ít nhất một ảnh sản phẩm.'); return; }
     const data = new FormData(form);
     const rows = {};
-    for (const [key, v] of variants) rows[key] = {sku: v.sku, variant_name: v.variant_name, price: v.price, sale_price: v.sale_price ?? '', components: v.components};
+    for (const [key, v] of variants) {
+      const price = normalizeMoney(v.price) ?? v.price;
+      const sale = v.sale_price === '' || v.sale_price === null ? '' : (normalizeMoney(v.sale_price) ?? v.sale_price);
+      rows[key] = {sku: v.sku, variant_name: v.variant_name, price, sale_price: sale, components: v.components};
+    }
     const visibleIds = new Set(activeAttrIds());
     const cleanSpecs = {};
     for (const scope of ['common', ...variants.keys()]) {

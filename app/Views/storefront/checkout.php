@@ -45,7 +45,7 @@ $payment = $get('payment_method', 'cod');
         </form>
     </div><aside class="purchase-summary checkout-summary">
         <details id="checkout-summary" open><summary>Tóm tắt đơn hàng <span><?= e($quote['count']) ?> sản phẩm</span></summary>
-            <?php foreach ($quote['items'] as $item): ?><div class="mini-line"><img src="<?= e(asset($item['image_url'])) ?>" alt="">
+            <?php foreach ($quote['items'] as $item): ?><div class="mini-line"><img src="<?= e(asset($item['image_url'])) ?>" alt=""<?= is_opaque_image($item['image_url']) ? ' data-opaque="1"' : '' ?>>
                 <div><strong><?= e($item['product_name_snapshot']) ?></strong><small><?= e($item['quantity']) ?> × <?= e(format_vnd($item['unit_price'])) ?></small></div></div><?php endforeach; ?>
             <div data-quote="buyer"><?php View::partial('order_totals', compact('quote')); ?></div>
             <div data-quote="employee" hidden><?php View::partial('order_totals', ['quote' => $preview]); ?></div>

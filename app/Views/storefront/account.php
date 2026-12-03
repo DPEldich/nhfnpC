@@ -39,7 +39,7 @@
                         <p><?= e(implode(', ', [$a['street_address'], $a['ward'], $a['district'], $a['province']])) ?></p></div>
                     <div class="order-actions">
                         <?php if (!$a['is_default']): ?><form method="post" action="<?= e(url('account.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="default_address"><input type="hidden" name="address_id" value="<?= e($a['id']) ?>"><button class="soft-button">Đặt mặc định</button></form><?php endif; ?>
-                        <form method="post" action="<?= e(url('account.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete_address"><input type="hidden" name="address_id" value="<?= e($a['id']) ?>"><button class="soft-button">Xóa</button></form>
+                        <form method="post" action="<?= e(url('account.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete_address"><input type="hidden" name="address_id" value="<?= e($a['id']) ?>"><button class="soft-button danger-soft-button">Xóa</button></form>
                     </div></div>
                     <details class="order-panel"><summary>Chỉnh sửa địa chỉ</summary>
                         <form class="account-form address-fields" method="post" action="<?= e(url('account.php')) ?>">
@@ -60,8 +60,15 @@
                 </section>
             <?php elseif ($section === 'warranty'): ?>
                 <?php if (!$claims): ?><p class="surface-card">Chưa có yêu cầu bảo hành. Bạn có thể gửi yêu cầu từ đơn hàng đã hoàn tất.</p><?php endif; ?>
-                <?php foreach ($claims as $claim): ?><article class="surface-card"><p class="studio-meta"><?= e($claim['created_at']) ?></p>
-                    <h3><?= e($claim['claim_code']) ?></h3><strong><?= e($claimStatuses[$claim['status']]) ?></strong>
+                <?php foreach ($claims as $claim):
+                    $cPill = match ($claim['status']) {
+                        'completed' => 'status-success',
+                        'rejected' => 'status-danger',
+                        'submitted', 'supplier_processing' => 'status-warning',
+                        default => 'status-info',
+                    };
+                ?><article class="surface-card"><p class="studio-meta"><?= e(format_datetime($claim['created_at'])) ?></p>
+                    <div class="address-head"><h3><?= e($claim['claim_code']) ?></h3><span class="status-pill <?= e($cPill) ?>"><?= e($claimStatuses[$claim['status']]) ?></span></div>
                     <p><?= e($serialCodes[$claim['serial_id']] ?? '') ?></p><p><?= e($claim['issue_description']) ?></p></article><?php endforeach; ?>
                 <a class="soft-button" href="<?= e(url('warranty.php')) ?>">Tra cứu bảo hành</a>
                 <a class="soft-button" href="<?= e(url('account.php?status=completed')) ?>">Xem đơn đã hoàn tất</a>

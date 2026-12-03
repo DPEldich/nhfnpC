@@ -1,7 +1,14 @@
 const thumbnail = document.querySelector('#thumbnail');
 thumbnail?.addEventListener('change', () => {
-  document.querySelector('#thumb-preview').src = thumbnail.selectedOptions[0].dataset.src;
+  const preview = document.querySelector('#thumb-preview');
+  const src = thumbnail.selectedOptions[0].dataset.src;
+  delete preview.dataset.opaque;
+  preview.src = src;
 });
+function formatDateTimeVn(raw) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(raw || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]} · ${m[4]}:${m[5]}` : String(raw || '');
+}
 const chat = document.querySelector('.desk-chat');
 if (chat) {
   const log = chat.querySelector('[role=log]');
@@ -21,7 +28,7 @@ if (chat) {
         const p = document.createElement('p'), stamp = document.createElement('small');
         p.textContent = m.message;
         if (m.sender_type === 'staff') p.className = 'outgoing';
-        stamp.textContent = m.created_at;
+        stamp.textContent = formatDateTimeVn(m.created_at);
         p.append(stamp); log?.append(p);
       }
       if (log && last < data.messages.length) log.scrollTop = log.scrollHeight;

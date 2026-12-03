@@ -74,9 +74,21 @@ function checkBuild(parts, items) {
   if ((cpu && cpuW === null) || (gpu && gpuW === null) || (psu && watts === null)) missing();
   if (tdp !== null && watts !== null && watts < tdp + 150)
     report('warning', 'Nguồn ' + watts + ' W thấp hơn mức dự phòng ' + (tdp + 150) + ' W.');
+  const knownParts = [];
+  if (cpu && cpuW !== null) knownParts.push({ label: 'CPU', w: cpuW });
+  if (gpu && gpuW !== null) knownParts.push({ label: 'GPU', w: gpuW });
+  const unknownPower = Boolean((cpu && cpuW === null) || (gpu && gpuW === null));
+  const knownSum = knownParts.reduce((s, p) => s + p.w, 0);
+  const leftText = !cpu && !gpu ? '— W'
+    : unknownPower && !knownParts.length ? 'Chưa rõ TDP'
+    : unknownPower ? knownParts[0].label + ' ' + knownSum + ' W (thiếu thông số)'
+    : knownParts.length === 1 ? knownParts[0].label + ' ' + knownParts[0].w + ' W'
+    : knownSum + ' W';
+  const rightText = !psu ? 'Chưa chọn nguồn' : watts === null ? 'Chưa rõ công suất nguồn' : watts + ' W';
+  const meterTdp = !unknownPower && knownParts.length ? knownSum : null;
   const complete = [cpu, board, kits.length, gpu, cooler, box, psu].every(Boolean);
   const level = issues.some(i => i.level === 'danger') ? 'danger' : issues.length ? 'warning' : complete ? 'success' : 'pending';
-  return { level, issues, tdp, watts };
+  return { level, issues, tdp, watts, meterTdp, powerText: leftText + ' / ' + rightText };
 }
 
 (() => {
@@ -96,8 +108,8 @@ function checkBuild(parts, items) {
     if (className) element.className = className;
     return element;
   }
-  function button(label, action, accessible = label) {
-    const b = node('button', label, 'soft-button');
+  function button(label, action, accessible = label, cls = 'soft-button') {
+    const b = node('button', label, cls);
     b.type = 'button';
     b.setAttribute('aria-label', accessible);
     b.addEventListener('click', action);
@@ -107,6 +119,7 @@ function checkBuild(parts, items) {
     const img = node('img');
     img.src = part.image;
     img.alt = '';
+    if (/\.(jpe?g)$/i.test(part.image)) img.dataset.opaque = '1';
     return img;
   }
   function edit(part, qty) {
@@ -123,9 +136,13 @@ function checkBuild(parts, items) {
     const list = row.querySelector('.slot-selection');
     list.replaceChildren();
     const slot = row.dataset.slot;
+    const slotLabel = row.querySelector('h3').textContent;
+    const trigger = row.querySelector('.picker-trigger');
+    let hasSelection = false;
     for (const [id, qty] of Object.entries(items)) {
       const part = parts[id];
       if (part.slot !== slot) continue;
+      hasSelection = true;
       const line = node('div', null, 'selected-part'), info = node('div', null, 'part-info');
       info.append(node('strong', part.name), node('small', part.sku + ' · ' + money(part.price)));
       const controls = node('div', null, 'part-controls');
@@ -134,10 +151,14 @@ function checkBuild(parts, items) {
         const plus = button('+', () => edit(part, qty + 1), 'Tăng ' + part.sku);
         plus.disabled = qty >= 999;
         controls.append(plus);
-      } else controls.append(button('Bỏ', () => edit(part, 0), 'Bỏ ' + part.sku));
+      } else controls.append(button('Bỏ', () => edit(part, 0), 'Bỏ ' + part.sku, 'soft-button danger-soft-button'));
       line.append(image(part), info, controls);
       list.append(line);
     }
+    const actionLabel = !hasSelection ? 'Chọn' : multiple.includes(slot) ? '+ Thêm' : 'Đổi';
+    const ariaVerb = !hasSelection ? 'Chọn ' : multiple.includes(slot) ? 'Thêm ' : 'Đổi ';
+    trigger.textContent = actionLabel;
+    trigger.setAttribute('aria-label', ariaVerb + slotLabel);
   }
   function render() {
     root.querySelectorAll('[data-slot]').forEach(renderRow);
@@ -148,7 +169,7 @@ function checkBuild(parts, items) {
     el('save-build').disabled = busy || !entries.length;
     el('delete-build').hidden = !current;
     el('delete-build').disabled = busy;
-    const { level, issues, tdp, watts } = checkBuild(parts, items);
+    const { level, issues, tdp, watts, meterTdp, powerText } = checkBuild(parts, items);
     el('compat-state').textContent = labels[level];
     el('compat-state').dataset.level = level;
     el('compat-list').replaceChildren(...issues.map(issue => {
@@ -156,10 +177,21 @@ function checkBuild(parts, items) {
       li.dataset.level = issue.level;
       return li;
     }));
-    el('power-text').textContent = (tdp ?? '—') + ' W / ' + (watts ?? '—') + ' W';
+    const conflictEl = el('cta-conflict');
+    const dangerIssues = issues.filter(i => i.level === 'danger');
+    if (entries.length && dangerIssues.length) {
+      conflictEl.textContent = 'Xung đột: ' + dangerIssues.map(i => i.message).join(' ');
+      conflictEl.hidden = false;
+      el('cart-build').dataset.conflict = 'true';
+    } else {
+      conflictEl.textContent = '';
+      conflictEl.hidden = true;
+      delete el('cart-build').dataset.conflict;
+    }
+    el('power-text').textContent = powerText;
     const meter = el('power-meter');
     meter.max = watts || 1;
-    meter.value = tdp !== null && watts ? Math.min(tdp, watts) : 0;
+    meter.value = meterTdp !== null && watts ? Math.min(meterTdp, watts) : 0;
     meter.dataset.level = tdp !== null && watts ? (watts >= tdp + 150 ? 'success' : 'warning') : 'pending';
   }
   picker.addEventListener('show.bs.modal', event => {
@@ -208,6 +240,13 @@ function checkBuild(parts, items) {
   }
   async function submit(action) {
     if (busy) return;
+    if (action === 'cart') {
+      const check = checkBuild(parts, items);
+      if (check.level === 'danger') {
+        const reasons = check.issues.filter(i => i.level === 'danger').map(i => '• ' + i.message).join('\n');
+        if (!window.confirm('Cấu hình đang có xung đột:\n' + reasons + '\n\nBạn vẫn muốn thêm các linh kiện rời này vào giỏ hàng?')) return;
+      }
+    }
     if (!config.owner) return login();
     if (action === 'delete' && !window.confirm('Xóa cấu hình “' + current.name + '”?')) return;
     busy = true;
@@ -245,6 +284,12 @@ function checkBuild(parts, items) {
       notice.textContent = 'Đã khôi phục cấu hình. Bạn có thể lưu hoặc thêm linh kiện vào giỏ.';
       render();
     } finally { sessionStorage.removeItem(handoff); }
+  }
+  const studioBar = el('studio-bar');
+  if (studioBar && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--studio-bar-h', Math.ceil(studioBar.getBoundingClientRect().height) + 'px');
+    }).observe(studioBar);
   }
   el('compatibility').open = !matchMedia('(max-width: 760px)').matches;
 })();

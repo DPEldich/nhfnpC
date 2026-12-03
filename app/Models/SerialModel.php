@@ -12,6 +12,41 @@ final class SerialModel
         return Database::fetchAll('SELECT * FROM product_serials ORDER BY id ASC');
     }
 
+    public static function browsePaginated(string $status = '', string $query = '', int $page = 1, int $perPage = 20): array
+    {
+        $perPage = max(1, min(200, $perPage));
+        $page = max(1, $page);
+        $where = [];
+        $params = [];
+        if ($status !== '') {
+            $where[] = 'ps.status = ?';
+            $params[] = $status;
+        }
+        $q = trim($query);
+        if ($q !== '') {
+            $like = '%' . strtr(mb_strtolower($q, 'UTF-8'), ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']) . '%';
+            $where[] = "LOWER(CONCAT_WS(' ', ps.serial_code, pv.sku)) LIKE ? ESCAPE '\\\\'";
+            $params[] = $like;
+        }
+        $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
+        $fromSql = 'FROM product_serials ps JOIN product_variants pv ON pv.id = ps.variant_id';
+        $total = (int) Database::fetchValue("SELECT COUNT(*) {$fromSql} {$whereSql}", $params);
+        $totalPages = max(1, (int) ceil($total / $perPage));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $perPage;
+        $rows = $total === 0 ? [] : Database::fetchAll(
+            "SELECT ps.* {$fromSql} {$whereSql} ORDER BY ps.id ASC LIMIT {$perPage} OFFSET {$offset}",
+            $params
+        );
+        return [
+            'rows' => $rows,
+            'page' => $page,
+            'per_page' => $perPage,
+            'total' => $total,
+            'total_pages' => $totalPages,
+        ];
+    }
+
     public static function inStock(): array
     {
         return Database::fetchAll("SELECT * FROM product_serials WHERE status = 'in_stock' ORDER BY id ASC");

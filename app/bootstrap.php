@@ -78,7 +78,59 @@ if (!function_exists('format_vnd')) {
         if ($amount === null || $amount === '') {
             return '0 ₫';
         }
-        return number_format((float) $amount, 0, ',', '.') . ' ₫';
+        $num = (float) $amount;
+        return ($num < 0 ? '−' : '') . number_format(abs($num), 0, ',', '.') . ' ₫';
+    }
+}
+
+if (!function_exists('format_date')) {
+    function format_date(?string $value, string $fallback = '—'): string
+    {
+        if ($value === null || trim($value) === '') {
+            return $fallback;
+        }
+        $ts = strtotime($value);
+        return $ts === false ? $value : date('d/m/Y', $ts);
+    }
+}
+
+if (!function_exists('format_datetime')) {
+    function format_datetime(?string $value, string $fallback = '—'): string
+    {
+        if ($value === null || trim($value) === '') {
+            return $fallback;
+        }
+        $ts = strtotime($value);
+        return $ts === false ? $value : date('d/m/Y · H:i', $ts);
+    }
+}
+
+if (!function_exists('format_currency_text')) {
+    function format_currency_text(string $text): string
+    {
+        return (string) (preg_replace('/(\d)\s*đ(?![a-zà-ỹ])/iu', '$1 ₫', $text) ?? $text);
+    }
+}
+
+if (!function_exists('is_opaque_image')) {
+    function is_opaque_image(?string $path): bool
+    {
+        if ($path === null || $path === '') {
+            return false;
+        }
+        $clean = strtolower(parse_url($path, PHP_URL_PATH) ?: $path);
+        if (str_ends_with($clean, '.jpg') || str_ends_with($clean, '.jpeg')) {
+            return true;
+        }
+        $base = basename($clean);
+        return in_array($base, [
+            'cpu-amd-ryzen-7-7800x3d.png',
+            'chuot-logitech-g304-lightspeed-black.png',
+            'ban-phim-co-dareu-ek104-black.png',
+            'case-deepcool-ch370-matx-black.webp',
+            'case-deepcool-ch370-matx-white.webp',
+            'cooler-deepcool-assassin-iv.webp',
+        ], true);
     }
 }
 

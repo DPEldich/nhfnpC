@@ -28,6 +28,7 @@
         }[action];
         modal.querySelector('[data-reason]').hidden = action !== 'block';
         fields.blocked_reason.required = action === 'block';
+        modal.querySelector('.btn-apple')?.classList.toggle('btn-danger-apple', ['block', 'delete'].includes(action));
       }
     });
     fields.user_id?.addEventListener('change', () => {

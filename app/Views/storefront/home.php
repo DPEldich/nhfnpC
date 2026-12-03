@@ -24,7 +24,7 @@
         <div class="category-rail" id="category-rail">
             <?php foreach ($rail as $item): ?>
                 <a class="category-tile" href="<?= e(url('catalog.php?category=' . $item['slug'])) ?>">
-                    <img src="<?= e(asset($item['image_url'])) ?>" alt=""><span><?= e($item['name']) ?></span>
+                    <img src="<?= e(asset($item['image_url'])) ?>" alt=""<?= is_opaque_image($item['image_url']) ? ' data-opaque="1"' : '' ?>><span><?= e($item['name']) ?></span>
                 </a>
             <?php endforeach; ?>
         </div>
@@ -44,7 +44,7 @@
         <div class="split-grid">
             <?php foreach ($flashSale['items'] as $item): ?>
                 <article class="sale-card bento-card">
-                    <img loading="lazy" src="<?= e(asset($item['variant']['image_url'])) ?>" alt="">
+                    <img loading="lazy" src="<?= e(asset($item['variant']['image_url'])) ?>" alt=""<?= is_opaque_image($item['variant']['image_url']) ? ' data-opaque="1"' : '' ?>>
                     <div><p class="product-brand"><?= e($item['product']['brand']) ?></p>
                         <h3><a class="text-btn text-reset" href="<?= e(url('product.php?slug=' . $item['product']['slug'])) ?>"><?= e($item['product']['name']) ?></a></h3>
                         <p class="price"><?= e(format_vnd($item['flash_price'])) ?> <del><?= e(format_vnd($item['variant']['price'])) ?></del></p>
@@ -77,8 +77,8 @@
         <div class="section-head"><h2>Tin công nghệ</h2><a href="<?= e(url('news.php')) ?>">Xem tất cả ›</a></div>
         <div class="split-grid">
             <?php foreach ($posts as $post): ?>
-                <article class="news-card bento-card"><img src="<?= e(asset($post['thumbnail_url'])) ?>" alt="" loading="lazy">
-                    <div><time datetime="<?= e(substr($post['published_at'], 0, 10)) ?>"><?= e(date('d.m.Y', strtotime($post['published_at']))) ?></time>
+                <article class="news-card bento-card"><img src="<?= e(asset($post['thumbnail_url'])) ?>" alt="" loading="lazy"<?= is_opaque_image($post['thumbnail_url']) ? ' data-opaque="1"' : '' ?>>
+                    <div><time datetime="<?= e(substr($post['published_at'], 0, 10)) ?>"><?= e(format_date($post['published_at'])) ?></time>
                     <h3><a class="text-btn text-reset" href="<?= e(url('news-detail.php?slug=' . rawurlencode($post['slug']))) ?>"><?= e($post['title']) ?></a></h3></div></article>
             <?php endforeach; ?>
         </div>

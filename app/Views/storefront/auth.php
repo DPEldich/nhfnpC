@@ -10,16 +10,18 @@
     <form class="buyer-form" id="auth-form" action="<?= e(url('auth.php?next=' . rawurlencode($next))) ?>" method="post" novalidate>
         <?= csrf_field() ?><input type="hidden" name="action" value="login">
         <?php foreach ([
-            ['full_name','Họ tên','text','name',150], ['email','Email','email','email',150],
-            ['phone','Số điện thoại','tel','tel',10], ['password','Mật khẩu','password','current-password',72],
-            ['confirm_password','Xác nhận mật khẩu','password','new-password',72],
-        ] as [$name,$label,$type,$auto,$max]): $signup = !in_array($name, ['email','password'], true); ?>
+            ['full_name','Họ tên','text','name',150,'Nguyễn Văn A'],
+            ['email','Email','email','email',150,'ten@example.com'],
+            ['phone','Số điện thoại','tel','tel',10,'0912345678'],
+            ['password','Mật khẩu','password','current-password',72,'Tối thiểu 6 ký tự'],
+            ['confirm_password','Xác nhận mật khẩu','password','new-password',72,'Nhập lại mật khẩu'],
+        ] as [$name,$label,$type,$auto,$max,$placeholder]): $signup = !in_array($name, ['email','password'], true); ?>
             <div class="auth-field" <?= $signup ? 'data-signup hidden' : '' ?>>
                 <label for="auth-<?= e($name) ?>"><?= e($label) ?></label>
                 <div class="input-wrap">
                     <input class="form-control" id="auth-<?= e($name) ?>" name="<?= e($name) ?>" type="<?= e($type) ?>" autocomplete="<?= e($auto) ?>"
-                           maxlength="<?= e($max) ?>" aria-describedby="error-<?= e($name) ?>" required <?= $signup ? 'disabled' : '' ?>>
-                    <?php if ($type === 'password'): ?><button type="button" class="reveal" aria-label="Hiện <?= e(mb_strtolower($label)) ?>" aria-controls="auth-<?= e($name) ?>">Hiện</button><?php endif; ?>
+                           placeholder="<?= e($placeholder) ?>" maxlength="<?= e($max) ?>" aria-describedby="error-<?= e($name) ?>" required <?= $signup ? 'disabled' : '' ?>>
+                    <?php if ($type === 'password'): ?><button type="button" class="reveal" aria-pressed="false" aria-label="Hiện <?= e(mb_strtolower($label)) ?>" aria-controls="auth-<?= e($name) ?>">Hiện</button><?php endif; ?>
                 </div>
                 <small class="field-error" id="error-<?= e($name) ?>"></small>
             </div>
