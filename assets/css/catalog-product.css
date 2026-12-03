@@ -3,8 +3,8 @@
 .shop-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; min-height: 58px; font-size: 13px; color: var(--text-secondary); }
 .shop-crumb a { color: var(--text-secondary); }
 .shop-crumb a:hover, .detail-bar a:hover { color: var(--accent-link); }
-.shop-page h1, .detail-page h1 { font-size: clamp(34px, 3.9vw, 55px); line-height: 1.12; letter-spacing: -.055em; font-weight: 650; }
-.shop-page h1 { margin: 14px 0 28px; }
+.shop-page h1, .detail-page h1 { line-height: 1.12; letter-spacing: -.035em; font-weight: 650; }
+.shop-page h1 { margin: 14px 0 28px; font-size: var(--storefront-title-size); }
 .shop-page h1 span { color: var(--accent-blue); }
 .advanced-filter { display: grid; grid-template-columns: minmax(155px, 1.6fr) minmax(145px, 1.4fr) minmax(110px, 1fr) repeat(2, minmax(88px,.76fr)) auto; align-items: end; gap: 12px; padding: 20px; border-radius: 20px; background: var(--bg-secondary); }
 .shop-page label, .feedback-box label { display: flex; flex-direction: column; gap: 7px; font-weight: 600; font-size: 13px; }
@@ -16,7 +16,7 @@
 .catalog-layout { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 3fr); gap: clamp(22px,3.5vw,52px); align-items: start; margin-top: 40px; }
 .catalog-sidebar { --bs-offcanvas-height: min(82dvh,760px); --bs-offcanvas-bg: var(--bg-surface); }
 .filter-heading, .result-heading { display: flex; align-items: center; justify-content: space-between; min-height: 52px; gap: 12px; }
-.filter-heading h2, .result-heading h2, .detail-section h2 { font-size: clamp(23px,2vw,32px); font-weight: 650; letter-spacing: -.045em; margin: 0; }
+.filter-heading h2, .result-heading h2, .detail-section h2 { font-size: clamp(23px,2vw,32px); font-weight: 650; letter-spacing: -.03em; margin: 0; }
 .facet-body { padding-bottom: 16px; }
 .facet-body > details, .facet-body > label, #technical-filters > label { padding: 14px 0; border-top: 1px solid var(--border-hairline); }
 .facet-body summary { font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -54,6 +54,7 @@
 .detail-page h1 { font-size: clamp(29px,3.0vw,45px); margin-bottom: 14px; }
 .detail-intro, .muted { color: var(--text-secondary); }
 .sku-summary { border-block: 1px solid var(--border-hairline); margin: 20px 0 24px; padding: 14px 0; }
+.detail-flash { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--accent-orange); }
 .detail-price { font-size: clamp(24px,2.5vw,36px); line-height: 1.2; letter-spacing: -.03em; }
 .detail-price del { font-size: 15px; white-space: nowrap; }
 .sku-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; color: var(--text-secondary); font-size: 13px; margin: 0; }
@@ -63,6 +64,12 @@
 .sku-option { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 62px; color: var(--text-primary); font-size: 14px; }
 .sku-option .price { margin: 0; white-space: nowrap; }
 .sku-option[aria-current="true"] { border: 2px solid var(--accent-blue); padding: 15px; }
+.bag-buy-form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.qty-picker { display: inline-flex; align-items: center; border: 1px solid var(--border-input); border-radius: 999px; background: var(--bg-surface); overflow: hidden; }
+.qty-picker button { width: 44px; height: 44px; border: 0; background: transparent; color: var(--text-primary); font-size: 18px; line-height: 1; }
+.qty-picker button:hover:not(:disabled) { background: var(--bg-secondary); }
+.qty-picker input { width: 52px; height: 44px; border: 0; background: transparent; color: var(--text-primary); text-align: center; font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
+.qty-picker input::-webkit-outer-spin-button, .qty-picker input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .detail-section { padding: 32px 0; border-top: 1px solid var(--border-hairline); }
 .detail-section > h2 { margin-bottom: 24px; }
 .spec-table { font-size: 14px; --bs-table-border-color: var(--border-hairline); }

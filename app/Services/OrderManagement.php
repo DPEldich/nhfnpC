@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Data\{DemoStore, MockData, ProductCatalog};
+use App\Core\Database;
+use App\Models\{ContentModel, FinanceModel, OrderModel};
 use DomainException;
 
 final class OrderManagement
@@ -27,36 +28,35 @@ final class OrderManagement
 
     public static function apply(string $code, string $action, int $actor, bool $buyer = false, bool $inspected = false): void
     {
-        ProductCatalog::readConsistently(static function () use ($code, $action, $actor, $buyer, $inspected) {
-            DemoStore::withLock('financial_transactions', LOCK_SH, static function () use ($code, $action, $actor, $buyer, $inspected) {
-                $transition = static function (array &$state) use ($code, $action, $actor, $buyer, $inspected) {
-                    $order = array_column(BuyerOrders::all(), null, 'order_code')[$code] ?? null;
-                    if (!$order || ($buyer && ($order['customer_id'] !== $actor || $action !== 'cancel')))
-                        throw new DomainException('Không tìm thấy đơn hàng phù hợp.');
-                    if ($action === 'cancel' && $order['order_status'] === 'cancelled') return;
-                    if (!in_array($action, self::actions($order), true)) throw new DomainException('Đơn hàng đã thay đổi hoặc thao tác không hợp lệ. Hãy xem lại trạng thái.');
-                    self::transition($state, BuyerOrders::details($order), $action, $actor, $buyer, $inspected);
-                };
-                $save = static fn () => DemoStore::update('fulfillment', $transition);
-                if ($action === 'return') DemoStore::withLock('warranty_claims', LOCK_SH, $save);
-                else $save();
-            });
-        });
+        Database::transaction(static function () use ($code, $action, $actor, $buyer, $inspected): void {
+            $order = OrderModel::findByCode($code, true);
+            if (!$order || ($buyer && ($order['customer_id'] !== $actor || $action !== 'cancel'))) {
+                throw new DomainException('Không tìm thấy đơn hàng phù hợp.');
+            }
+            if ($action === 'cancel' && $order['order_status'] === 'cancelled') {
+                return; // Idempotent cancel
+            }
+            if (!in_array($action, self::actions($order), true)) {
+                throw new DomainException('Đơn hàng đã thay đổi hoặc thao tác không hợp lệ. Hãy xem lại trạng thái.');
+            }
+            self::transition(OrderModel::attachDetails($order), $action, $actor, $buyer, $inspected);
+        }, 'READ COMMITTED');
     }
 
-    private static function transition(array &$state, array $order, string $action, int $actor, bool $buyer, bool $inspected): void
+    private static function transition(array $order, string $action, int $actor, bool $buyer, bool $inspected): void
     {
         $id = $order['id'];
-        $patch = $state['orders'][$id] ?? [];
         $now = date('Y-m-d H:i:s');
+        $patch = [];
         if (!$buyer) $patch['staff_id'] = $actor;
+
         switch ($action) {
             case 'confirm':
-                OrderInventory::reserve($state, $order, true);
+                OrderInventory::reserve($order, true);
                 $patch['order_status'] = 'confirmed';
                 break;
             case 'ship':
-                OrderInventory::ship($state, $order, $actor);
+                OrderInventory::ship($order, $actor, false);
                 $patch['order_status'] = 'shipping';
                 break;
             case 'complete':
@@ -64,56 +64,74 @@ final class OrderManagement
                 $patch['completed_at'] = $now;
                 break;
             case 'cancel':
-                if ($order['order_status'] === 'confirmed') OrderInventory::reserve($state, $order, false);
+                if ($order['order_status'] === 'confirmed') {
+                    OrderInventory::reserve($order, false);
+                }
                 $patch['order_status'] = 'cancelled';
                 break;
             case 'return':
-                OrderInventory::receiveReturn($state, $order, $actor, $inspected);
+                OrderInventory::receiveReturn($order, $actor, $inspected);
                 $patch['order_status'] = 'cancelled';
-                $patch['returned_at'] = $now;
+                ContentModel::hideReviewsForOrder($id);
                 break;
             case 'pay':
             case 'refund':
-                self::cash($state, $order, $actor, $action === 'pay', $now);
-                $patch['payment_status'] = $action === 'pay' ? 'paid' : 'refunded';
-                if ($action === 'pay') $patch['paid_at'] = $now;
+                $isPay = $action === 'pay';
+                self::recordCash($order, $actor, $isPay, $now);
+                $patch['payment_status'] = $isPay ? 'paid' : 'refunded';
+                if ($isPay) {
+                    $patch['paid_at'] = $now;
+                } else {
+                    ContentModel::hideReviewsForOrder($id);
+                }
                 break;
         }
-        $patch['updated_at'] = $now;
-        $state['orders'][$id] = $patch;
+        OrderModel::updateOrder($id, $patch);
     }
 
-    private static function cash(array &$state, array $order, int $actor, bool $income, string $now): void
+    public static function recordCash(array $order, int $actor, bool $income, string $now): void
     {
-        if (!$order['total_amount']) return;
-        $rows = array_merge(MockData::rows('financial_transactions'), DemoStore::rows('financial_transactions'));
+        if (!$order['total_amount'] || (float) $order['total_amount'] <= 0) {
+            return;
+        }
         $key = ($income ? 'sale:' : 'refund:') . $order['id'];
-        if (in_array($key, array_column($rows, 'event_key'), true)) throw new DomainException('Đơn đã được ghi sổ.');
-        $id = max(array_column($rows, 'id')) + 1;
-        $state['financial_transactions'][] = ['id' => $id, 'transaction_code' => 'TC-DH-' . $id, 'event_key' => $key,
-            'type' => $income ? 'income' : 'expense', 'category' => $income ? 'order_sale' : 'order_refund', 'amount' => $order['total_amount'],
-            'order_id' => $order['id'], 'inventory_receipt_id' => null, 'created_by' => $actor,
-            'description' => ($income ? 'Thu tiền đơn ' : 'Hoàn tiền đơn ') . $order['order_code'], 'transaction_date' => $now];
+        if (FinanceModel::eventExists($key)) {
+            throw new DomainException('Đơn đã được ghi sổ.');
+        }
+        $code = 'TC-DH-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
+        FinanceModel::insert([
+            'transaction_code' => $code,
+            'event_key' => $key,
+            'type' => $income ? 'income' : 'expense',
+            'category' => $income ? 'order_sale' : 'order_refund',
+            'amount' => $order['total_amount'],
+            'order_id' => $order['id'],
+            'inventory_receipt_id' => null,
+            'created_by' => $actor,
+            'description' => ($income ? 'Thu tiền đơn ' : 'Hoàn tiền đơn ') . $order['order_code'],
+            'transaction_date' => $now,
+        ]);
     }
 
     public static function location(array $order): array
     {
         if ($order['order_channel'] !== 'online') return ['', ''];
-        if (isset($order['province'], $order['district'])) return [$order['province'], $order['district']];
-        $parts = array_map('trim', explode(',', $order['shipping_address'] ?? ''));
+        $parts = array_map('trim', explode(',', (string) ($order['shipping_address'] ?? '')));
         $province = array_pop($parts) ?? '';
         $district = array_pop($parts) ?? '';
-        return [match ($province) { 'TP.HCM' => 'TP. Hồ Chí Minh', 'Hà Nội' => 'TP. Hà Nội', default => $province },
-            preg_replace('/^Q\.\s*/iu', 'Quận ', $district)];
+        return [
+            match ($province) { 'TP.HCM' => 'TP. Hồ Chí Minh', 'Hà Nội' => 'TP. Hà Nội', default => $province },
+            preg_replace('/^Q\.\s*/iu', 'Quận ', $district),
+        ];
     }
 
     public static function search(array $f): array
     {
         $rows = $locations = [];
-        foreach (BuyerOrders::all() as $o) {
+        foreach (OrderModel::all() as $o) {
             [$province, $district] = self::location($o);
             if ($province !== '') $locations[$province][$district] = $district;
-            $day = substr($o['created_at'], 0, 10);
+            $day = substr((string) $o['created_at'], 0, 10);
             if (($f['q'] !== '' && mb_stripos(implode(' ', [$o['order_code'], $o['customer_name'], $o['customer_phone']]), $f['q']) === false)
                 || ($f['status'] && $o['order_status'] !== $f['status']) || ($f['channel'] && $o['order_channel'] !== $f['channel'])
                 || ($f['from'] && $day < $f['from']) || ($f['to'] && $day > $f['to'])

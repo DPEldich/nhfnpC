@@ -36,9 +36,9 @@
             <div class="product-grid"><?php foreach ($selected as $product) View::partial('product_card', compact('product')); ?></div>
         </section>
     <?php endif; ?>
-    <section id="flash-sale" class="home-section sale-section">
+    <section id="flash-sale" class="home-section sale-section"><?php foreach ($flashSales as $flashSale): ?>
         <div class="section-head">
-            <div><p class="eyebrow sale-label"><?php View::partial('icon', ['name' => 'lightning-charge-fill']); ?> FLASH SALE</p><h2>Cyber Week<span class="accent-dot">.</span></h2></div>
+            <div><p class="eyebrow sale-label"><?php View::partial('icon', ['name' => 'lightning-charge-fill']); ?> FLASH SALE</p><h2><?= e($flashSale['name']) ?><span class="accent-dot">.</span></h2></div>
             <div class="countdown" data-start="<?= e(strtotime($flashSale['start_at'])) ?>" data-end="<?= e(strtotime($flashSale['end_at'])) ?>"><span>Kết thúc sau</span><time></time></div>
         </div>
         <div class="split-grid">
@@ -54,14 +54,14 @@
                 </article>
             <?php endforeach; ?>
         </div>
-    </section>
+    <?php endforeach; ?></section>
     <section class="split-grid home-section" id="studio" aria-label="Khám phá PC">
         <article class="collection gaming"><div><p class="eyebrow">PC RÁP SẴN</p><h2>PC Gaming.</h2>
             <a href="<?= e(url('catalog.php?category=pc-gaming')) ?>">Xem bộ sưu tập <?php View::partial('icon', ['name' => 'arrow-right']); ?></a></div>
-            <img src="<?= e(asset('assets/images/extra/pc-gaming-msi-dragon.png')) ?>" alt="" loading="lazy"></article>
+            <img src="<?= e(asset('assets/images/products/case-msi-mpg-velox-100p.png')) ?>" alt="" loading="lazy"></article>
         <article class="collection studio"><div><p class="eyebrow">TỰ CHỌN LINH KIỆN</p><h2>Build PC Studio.</h2>
             <a class="text-btn" href="<?= e(url('build-pc.php')) ?>">Chọn linh kiện <?php View::partial('icon', ['name' => 'arrow-right']); ?></a></div>
-            <img src="<?= e(asset('assets/images/extra/pc-gaming-asus-btf.png')) ?>" alt="" loading="lazy"></article>
+            <img src="<?= e(asset('assets/images/extra/pc-gaming-xigmatek.png')) ?>" alt="" loading="lazy"></article>
     </section>
     <section class="home-section" id="featured">
         <div class="section-head"><h2>Linh kiện &amp; gear nổi bật</h2>

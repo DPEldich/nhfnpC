@@ -1,0 +1,165 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Models;
+
+use App\Core\Database;
+
+final class SerialModel
+{
+    public static function all(): array
+    {
+        return Database::fetchAll('SELECT * FROM product_serials ORDER BY id ASC');
+    }
+
+    public static function inStock(): array
+    {
+        return Database::fetchAll("SELECT * FROM product_serials WHERE status = 'in_stock' ORDER BY id ASC");
+    }
+
+    public static function codesMap(): array
+    {
+        return array_column(Database::fetchAll('SELECT id, serial_code FROM product_serials'), 'serial_code', 'id');
+    }
+
+    public static function codesMapByIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if (!$ids) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        return array_column(
+            Database::fetchAll("SELECT id, serial_code FROM product_serials WHERE id IN ({$in})", $ids),
+            'serial_code',
+            'id'
+        );
+    }
+
+    public static function findById(int $id, bool $forUpdate = false): ?array
+    {
+        $lock = $forUpdate ? ' FOR UPDATE' : '';
+        return Database::fetchOne("SELECT * FROM product_serials WHERE id = ?{$lock}", [$id]);
+    }
+
+    public static function findByCode(string $code): ?array
+    {
+        return Database::fetchOne('SELECT * FROM product_serials WHERE serial_code = ? LIMIT 1', [$code]);
+    }
+
+    public static function codeExists(string $code): bool
+    {
+        return (bool) Database::fetchValue('SELECT 1 FROM product_serials WHERE LOWER(serial_code) = LOWER(?) LIMIT 1', [$code]);
+    }
+
+    public static function create(array $data): int
+    {
+        Database::execute(
+            'INSERT INTO product_serials (serial_code, variant_id, supplier_id, import_receipt_id, order_item_id, order_item_component_id, status, warranty_start_date, warranty_end_date)
+             VALUES (?, ?, ?, ?, NULL, NULL, ?, NULL, NULL)',
+            [
+                $data['serial_code'], $data['variant_id'], $data['supplier_id'],
+                $data['import_receipt_id'], $data['status'] ?? 'in_stock',
+            ]
+        );
+        return Database::lastInsertId();
+    }
+
+    public static function lockAvailableForVariant(int $variantId, int $limit): array
+    {
+        return Database::fetchAll(
+            "SELECT * FROM product_serials
+             WHERE variant_id = ? AND status = 'in_stock'
+               AND order_item_id IS NULL AND order_item_component_id IS NULL
+             ORDER BY id ASC LIMIT {$limit}
+             FOR UPDATE",
+            [$variantId]
+        );
+    }
+
+    public static function lockByIdsOrdered(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if (!$ids) {
+            return [];
+        }
+        sort($ids);
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        return array_column(
+            Database::fetchAll("SELECT * FROM product_serials WHERE id IN ({$in}) ORDER BY id ASC FOR UPDATE", $ids),
+            null,
+            'id'
+        );
+    }
+
+    public static function reserve(int $serialId, int $variantId, ?int $orderItemId, ?int $componentId): bool
+    {
+        return Database::execute(
+            "UPDATE product_serials
+             SET status = 'reserved', order_item_id = ?, order_item_component_id = ?, updated_at = NOW()
+             WHERE id = ? AND variant_id = ? AND status = 'in_stock'
+               AND order_item_id IS NULL AND order_item_component_id IS NULL",
+            [$orderItemId, $componentId, $serialId, $variantId]
+        ) === 1;
+    }
+
+    public static function releaseReserved(int $serialId): bool
+    {
+        return Database::execute(
+            "UPDATE product_serials
+             SET status = 'in_stock', order_item_id = NULL, order_item_component_id = NULL, updated_at = NOW()
+             WHERE id = ? AND status = 'reserved'",
+            [$serialId]
+        ) === 1;
+    }
+
+    public static function markSold(int $serialId, string $startDate, string $endDate, ?int $orderItemId = null, ?int $componentId = null, bool $fromInStock = false): bool
+    {
+        if ($fromInStock) {
+            return Database::execute(
+                "UPDATE product_serials
+                 SET status = 'sold', order_item_id = ?, order_item_component_id = ?,
+                     warranty_start_date = ?, warranty_end_date = ?, updated_at = NOW()
+                 WHERE id = ? AND status = 'in_stock'
+                   AND order_item_id IS NULL AND order_item_component_id IS NULL",
+                [$orderItemId, $componentId, $startDate, $endDate, $serialId]
+            ) === 1;
+        }
+        return Database::execute(
+            "UPDATE product_serials
+             SET status = 'sold', warranty_start_date = ?, warranty_end_date = ?, updated_at = NOW()
+             WHERE id = ? AND status = 'reserved'",
+            [$startDate, $endDate, $serialId]
+        ) === 1;
+    }
+
+    public static function setStatus(int $serialId, string $status): void
+    {
+        if ($status === 'in_stock') {
+            Database::execute(
+                "UPDATE product_serials SET status = 'in_stock', order_item_id = NULL, order_item_component_id = NULL, warranty_start_date = NULL, warranty_end_date = NULL, updated_at = NOW() WHERE id = ?",
+                [$serialId]
+            );
+            return;
+        }
+        Database::execute('UPDATE product_serials SET status = ?, updated_at = NOW() WHERE id = ?', [$status, $serialId]);
+    }
+
+    public static function transferWarrantyToReplacement(int $oldSerialId, int $newSerialId, array $old): void
+    {
+        Database::execute(
+            "UPDATE product_serials
+             SET status = 'sold', order_item_id = ?, order_item_component_id = ?,
+                 warranty_start_date = ?, warranty_end_date = ?, updated_at = NOW()
+             WHERE id = ? AND status = 'quarantine'",
+            [
+                $old['order_item_id'], $old['order_item_component_id'],
+                $old['warranty_start_date'], $old['warranty_end_date'], $newSerialId,
+            ]
+        );
+        Database::execute(
+            "UPDATE product_serials SET status = 'returned_to_supplier', updated_at = NOW() WHERE id = ?",
+            [$oldSerialId]
+        );
+    }
+}

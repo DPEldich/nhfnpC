@@ -158,6 +158,17 @@ SET @attr_hz              = (SELECT id FROM attributes WHERE code = 'refresh_rat
 SET @attr_panel           = (SELECT id FROM attributes WHERE code = 'panel_type');
 SET @attr_conn            = (SELECT id FROM attributes WHERE code = 'connection_type');
 
+-- Bo sung thuoc tinh M.2 cho Build PC de khop kiem tra tuong thich khong bi canh bao gia (BUG-08)
+INSERT IGNORE INTO `attributes` (`code`, `name`, `unit`, `data_type`, `is_multi_value`, `is_filterable`, `is_highlight`, `is_compatibility_key`) VALUES
+  ('m2_interface',      'Giao tiếp khe M.2',       NULL, 'text', 1, 0, 0, 1),
+  ('m2_lengths',        'Chiều dài M.2 hỗ trợ',    'mm', 'text', 1, 0, 0, 1),
+  ('m2_lane_sharing',   'Chia sẻ lane PCIe / SATA',NULL, 'text', 0, 0, 0, 1),
+  ('storage_length_mm', 'Chuẩn chiều dài ổ M.2',   NULL, 'text', 0, 0, 0, 1);
+SET @attr_m2_if   = (SELECT id FROM attributes WHERE code = 'm2_interface');
+SET @attr_m2_len  = (SELECT id FROM attributes WHERE code = 'm2_lengths');
+SET @attr_m2_lane = (SELECT id FROM attributes WHERE code = 'm2_lane_sharing');
+SET @attr_stor_len= (SELECT id FROM attributes WHERE code = 'storage_length_mm');
+
 INSERT INTO `category_attributes` (`category_id`, `attribute_id`, `is_required`, `sort_order`) VALUES
   (@cat_cpu,     @attr_socket,          1, 1),
   (@cat_cpu,     @attr_tdp,             1, 2),
@@ -167,6 +178,9 @@ INSERT INTO `category_attributes` (`category_id`, `attribute_id`, `is_required`,
   (@cat_main,    @attr_ram_max,         1, 4),
   (@cat_main,    @attr_form_factor,     1, 5),
   (@cat_main,    @attr_m2_slots,        1, 6),
+  (@cat_main,    @attr_m2_if,           0, 7),
+  (@cat_main,    @attr_m2_len,          0, 8),
+  (@cat_main,    @attr_m2_lane,         0, 9),
   (@cat_ram,     @attr_ram_type,        1, 1),
   (@cat_ram,     @attr_ram_mod_kit,     1, 2),
   (@cat_ram,     @attr_ram_cap,         1, 3),
@@ -176,6 +190,7 @@ INSERT INTO `category_attributes` (`category_id`, `attribute_id`, `is_required`,
   (@cat_vga,     @attr_gpu_len,         1, 3),
   (@cat_ssd,     @attr_stor_if,         1, 1),
   (@cat_ssd,     @attr_stor_cap,        1, 2),
+  (@cat_ssd,     @attr_stor_len,        0, 3),
   (@cat_psu,     @attr_psu_watt,        1, 1),
   (@cat_case,    @attr_sup_form_factor, 1, 1),
   (@cat_case,    @attr_gpu_max_len,     1, 2),
@@ -358,12 +373,18 @@ INSERT INTO `product_attributes` (`product_id`, `variant_id`, `attribute_id`, `v
   (@p_b760m, NULL, @attr_ram_max,     '128',      128.00),
   (@p_b760m, NULL, @attr_form_factor, 'mATX',     NULL),
   (@p_b760m, NULL, @attr_m2_slots,    '2',        2.00),
+  (@p_b760m, NULL, @attr_m2_if,       'PCIe 4.0 x4 NVMe', NULL),
+  (@p_b760m, NULL, @attr_m2_len,      '2280',     NULL),
+  (@p_b760m, NULL, @attr_m2_lane,     'Độc lập (không chia sẻ lane)', NULL),
   (@p_b650,  NULL, @attr_socket,      'AM5',      NULL),
   (@p_b650,  NULL, @attr_ram_type,    'DDR5',     NULL),
   (@p_b650,  NULL, @attr_ram_slots,   '4',        4.00),
   (@p_b650,  NULL, @attr_ram_max,     '192',      192.00),
   (@p_b650,  NULL, @attr_form_factor, 'ATX',      NULL),
   (@p_b650,  NULL, @attr_m2_slots,    '2',        2.00),
+  (@p_b650,  NULL, @attr_m2_if,       'PCIe 4.0 x4 NVMe', NULL),
+  (@p_b650,  NULL, @attr_m2_len,      '2280',     NULL),
+  (@p_b650,  NULL, @attr_m2_lane,     'Độc lập (không chia sẻ lane)', NULL),
   -- RAM
   (@p_ram_d4, NULL, @attr_ram_type,    'DDR4', NULL),
   (@p_ram_d4, NULL, @attr_ram_mod_kit, '2',    2.00),
@@ -382,6 +403,7 @@ INSERT INTO `product_attributes` (`product_id`, `variant_id`, `attribute_id`, `v
   (@p_5080,   NULL, @attr_gpu_len, '358', 358.00),
   -- SSD (demo variant-level attribute cho dung luong 500GB vs 1000GB)
   (@p_ssd990, NULL,      @attr_stor_if,  'M.2 NVMe', NULL),
+  (@p_ssd990, NULL,      @attr_stor_len, '2280',     NULL),
   (@p_ssd990, @v_ssd500, @attr_stor_cap, '500',      500.00),
   (@p_ssd990, @v_ssd1tb, @attr_stor_cap, '1000',     1000.00),
   -- PSU

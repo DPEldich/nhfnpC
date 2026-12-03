@@ -5,7 +5,7 @@ namespace App\Services;
 
 use App\Core\Request;
 use App\Core\Response;
-use App\Data\MockData;
+use App\Models\UserModel;
 use DomainException;
 
 final class BuyerAuth
@@ -14,7 +14,7 @@ final class BuyerAuth
     {
         $id = $_SESSION['store_buyer']['id'] ?? null;
         if (!$id) return null;
-        $user = UserManagement::identity($id);
+        $user = UserManagement::identity((int) $id);
         if ($user && in_array($user['role'], ['KH', 'NV'], true)) return $user;
         self::logout();
         return null;
@@ -48,28 +48,31 @@ final class BuyerAuth
 
     public static function authenticate(string $email, string $password): array
     {
-        foreach (MockData::rows('users') as $row) {
-            if (!empty($row['deleted_at']) || strcasecmp($email, $row['email']) !== 0 || !password_verify($password, $row['password_hash'])) continue;
-            $role = array_column(MockData::rows('roles'), 'code', 'id')[$row['role_id']];
-            if ($row['status'] !== 'active' || !in_array($role, ['KH', 'NV'], true)) {
-                throw new DomainException('Tài khoản này không thể đăng nhập cửa hàng.');
-            }
-            return $row;
+        $row = UserModel::findActiveByEmail(trim($email));
+        if (!$row || !password_verify($password, (string) $row['password_hash'])) {
+            throw new DomainException('Email hoặc mật khẩu chưa đúng.');
         }
-        throw new DomainException('Email hoặc mật khẩu chưa đúng.');
+        if ($row['status'] !== 'active' || !in_array($row['role'], ['KH', 'NV'], true)) {
+            throw new DomainException('Tài khoản này không thể đăng nhập cửa hàng.');
+        }
+        return $row;
     }
 
     public static function signIn(array $row): void
     {
         session_regenerate_id(true);
         unset($_SESSION['_csrf_token'], $_SESSION['warranty_pos_order']);
+        if (isset($_SESSION['guest_chat_key'])) {
+            SupportDesk::attachGuest($_SESSION['guest_chat_key'], (int) $row['id']);
+            unset($_SESSION['guest_chat_key']);
+        }
         $_SESSION['store_buyer'] = array_intersect_key($row, array_flip(['id', 'role_id', 'full_name', 'email', 'phone']));
-        $_SESSION['store_buyer']['role'] = array_column(MockData::rows('roles'), 'code', 'id')[$row['role_id']];
+        $_SESSION['store_buyer']['role'] = $row['role'] ?? (UserModel::roles()[$row['role_id']]['code'] ?? 'KH');
     }
 
     public static function logout(): void
     {
-        unset($_SESSION['warranty_pos_order'], $_SESSION['store_buyer'], $_SESSION['_csrf_token'], $_SESSION['pending_add']);
+        unset($_SESSION['warranty_pos_order'], $_SESSION['store_buyer'], $_SESSION['_csrf_token'], $_SESSION['pending_add'], $_SESSION['guest_chat_key']);
         session_regenerate_id(true);
     }
 }

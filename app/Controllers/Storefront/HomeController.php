@@ -5,20 +5,20 @@ namespace App\Controllers\Storefront;
 
 use App\Core\Request;
 use App\Core\View;
+use App\Models\{CategoryModel, ContentModel, ProductModel, PromotionModel};
 use App\Services\StorefrontContext;
-use App\Data\MockData;
 
 final class HomeController
 {
     public function index(): void
     {
-        $products = array_filter(MockData::products(), static fn ($p) => $p['is_active']);
-        $bySlug = array_column(MockData::rows('categories'), null, 'slug');
+        $products = ProductModel::all(true);
+        $bySlug = CategoryModel::bySlug();
         $slug = Request::get('category', '');
         $category = is_string($slug) ? ($bySlug[$slug] ?? null) : null;
         $selected = [];
         if ($category !== null) {
-            $ids = array_column(MockData::categories()[$category['id']]['children'] ?? [], 'id');
+            $ids = array_column(CategoryModel::tree()[$category['id']]['children'] ?? [], 'id');
             $ids[] = $category['id'];
             $selected = array_filter($products, static fn ($p) => in_array($p['category_id'], $ids, true));
         }
@@ -30,9 +30,9 @@ final class HomeController
             'hero' => $hero,
             'rail' => $this->categoryRail($products, $bySlug),
             'category' => $category, 'selected' => $selected, 'featured' => $featured, 'gear' => $gear,
-            'flashSale' => MockData::flashSale($products),
-            'coupon' => array_column(MockData::rows('promotions'), null, 'code')['GIAM500K'],
-            'posts' => array_slice(MockData::publishedPosts(), 0, 2),
+            'flashSales' => PromotionModel::flashSalesWithItems($products),
+            'coupon' => PromotionModel::findPromotionByCode('GIAM500K') ?? ['code' => 'GIAM500K', 'discount_value' => 500000],
+            'posts' => array_slice(ContentModel::publishedPosts(), 0, 2),
             'pageScripts' => ['storefront/home.js'],
         ] + StorefrontContext::data(), 'storefront');
     }

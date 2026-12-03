@@ -1,0 +1,13 @@
+<?php use App\Core\View; use App\Services\WarrantyDesk; $route='admin/ncc-portal.php'; $counts=$statusCounts ?? []; ?>
+<header class="report-heading"><div><h1><?= $profile?'Thông tin đối tác':'Phiếu bảo hành từ Store' ?></h1>
+    <?php if ($partner): ?><p><?= e($partner['company_name']) ?></p><?php endif; ?>
+</div></header>
+<?php if ($error): ?><p class="alert alert-danger" role="alert"><?= e($error) ?></p><?php endif; ?>
+<?php if (count($partners)>1): ?><form class="retail-fields"><input type="hidden" name="tab" value="<?= $profile?'profile':'claims' ?>"><label>Đối tác<select class="form-select" name="partner"><?php foreach ($partners as $p): ?><option value="<?= e($p['id']) ?>" <?= $p['id']===($partner['id'] ?? null)?'selected':'' ?>><?= e($p['company_name']) ?></option><?php endforeach; ?></select></label><button class="subtle-button">Xem</button></form><?php endif; ?>
+<?php if (!$partner): ?><p>Tài khoản chưa liên kết đối tác.</p><?php elseif ($profile): ?><section class="retail-panel"><dl><?php foreach (['code'=>'Mã đối tác','contact_name'=>'Đầu mối','email'=>'Email','phone'=>'Điện thoại','address'=>'Địa chỉ','tax_code'=>'Mã số thuế'] as $k=>$label): ?><dt><?= e($label) ?></dt><dd><?= e($partner[$k] ?: '—') ?></dd><?php endforeach; ?></dl></section>
+<?php else: ?><div class="desk-kpis"><?php foreach (['Chờ nhận'=>['sent_to_supplier'],'Đang xử lý'=>['supplier_received','supplier_processing'],'Đã gửi trả'=>['supplier_returned','ready_for_pickup','completed']] as $label=>$states): $sum=0; foreach ($states as $st) $sum += (int) ($counts[$st] ?? 0); ?><div class="retail-panel"><?= e($label) ?><strong><?= e($sum) ?></strong></div><?php endforeach; ?></div>
+<section class="retail-panel"><form class="retail-fields mb-3"><input type="hidden" name="partner" value="<?= e($partner['id']) ?>"><label>Mã phiếu BH<input class="form-control" name="q" value="<?= e($q ?? '') ?>" placeholder="BH-..." maxlength="40"></label><button class="subtle-button">Tìm phiếu</button></form>
+<?php $listQuery=array_filter(['partner'=>$partner['id'],'q'=>$q ?? '','page'=>($currentPage ?? 1)>1?$currentPage:null]); ?>
+<?php View::partial('claim_table',compact('rows','skus','statuses','route')+['query'=>$listQuery]); ?>
+<?php if (($totalPages ?? 1) > 1) View::partial('pagination', ['totalPages'=>$totalPages,'page'=>$currentPage ?? 1,'path'=>$route,'params'=>array_filter(['partner'=>$partner['id'],'q'=>$q ?? ''])]); ?></section>
+<?php if ($claim): View::partial('claim_detail',compact('claim','coverage','receipts','line','serials','skus','statuses','events','route')+['portal'=>true,'next'=>$user['role']==='NCC'?(WarrantyDesk::PARTNER[$claim['status']] ?? null):null]); endif; endif; ?>

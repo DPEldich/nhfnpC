@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Core\{Csrf, Request, Response, View};
-use App\Data\MockData;
+use App\Models\{CategoryModel, ProductModel};
 use App\Services\{AdminAccess, ProductEditor, ProductService};
 use DomainException;
 
@@ -41,7 +41,7 @@ final class ProductAdminController
     {
         $page = AdminAccess::page('products');
         $slug = Request::get('slug');
-        $product = is_string($slug) ? (array_column(MockData::products(), null, 'slug')[$slug] ?? null) : null;
+        $product = is_string($slug) ? ProductModel::findBySlug($slug) : null;
         if ($slug !== null && !$product) {
             if (Request::method() === 'POST') Response::error('Sản phẩm đã đổi đường dẫn hoặc đã bị xóa.', 404);
             http_response_code(404);
@@ -60,8 +60,9 @@ final class ProductAdminController
             Response::ok(['redirect' => url('admin/products.php')]);
         }
         View::render('admin/product_form', $page + ProductEditor::options() + compact('product') + [
-            'editor' => ['product' => $product, 'attributes' => array_column(MockData::rows('attributes'), null, 'id'),
-                'byCategory' => ProductEditor::ATTRIBUTES, 'parts' => ProductEditor::components(), 'base' => asset('')],
+            'editor' => ['product' => $product, 'attributes' => array_column(CategoryModel::attributes(), null, 'id'),
+                'byCategory' => ProductEditor::categoryAttributes(), 'requiredByCategory' => ProductEditor::requiredAttributes(),
+                'parts' => ProductEditor::components(), 'base' => asset('')],
             'pageStyles' => ['css/admin-products.css'], 'pageScripts' => ['js/core/api.js', 'js/admin/product-form.js'],
         ], 'admin');
     }

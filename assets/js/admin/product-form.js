@@ -1,9 +1,10 @@
 (() => {
   const form = document.querySelector('#product-editor');
-  const {product, attributes, byCategory, parts, base} = JSON.parse(form.dataset.editor);
+  const {product, attributes, byCategory, requiredByCategory = {}, parts, base} = JSON.parse(form.dataset.editor);
   const fields = form.elements;
   const variants = new Map();
   const specs = {common: {}};
+  const existingAttrIds = new Set();
   const photos = new Map();
   let nextVariant = 0;
   let nextPhoto = 0;
@@ -21,11 +22,30 @@
 
   function readSpecs(scope, rows = []) {
     specs[scope] = {};
-    for (const row of rows) (specs[scope][row.attribute_id] ??= []).push(row.value_text);
+    for (const row of rows) {
+      const attrId = Number(row.attribute_id);
+      if (attributes[attrId]) existingAttrIds.add(attrId);
+      (specs[scope][attrId] ??= []).push(row.value_text);
+    }
+  }
+
+  function activeAttrIds() {
+    const declared = (byCategory[fields.category_id.value] || []).map(Number);
+    const seen = new Set(declared);
+    const extras = [];
+    for (const id of existingAttrIds) {
+      if (!seen.has(id) && attributes[id]) {
+        seen.add(id);
+        extras.push(id);
+      }
+    }
+    return [...declared, ...extras];
   }
 
   function renderSpecs() {
-    const ids = byCategory[fields.category_id.value] || [];
+    const declared = new Set((byCategory[fields.category_id.value] || []).map(Number));
+    const required = new Set((requiredByCategory[fields.category_id.value] || []).map(Number));
+    const ids = activeAttrIds();
     const panel = document.querySelector('#spec-fields');
     panel.replaceChildren();
     const empty = document.querySelector('#spec-empty');
@@ -38,11 +58,13 @@
     const scope = specScope.value;
     for (const id of ids) {
       const attr = attributes[id];
+      if (!attr) continue;
       const label = document.createElement('label');
       const row = panel.insertRow();
       const labelCell = row.insertCell();
       label.htmlFor = 'spec-' + id;
-      label.textContent = attr.name + (attr.unit ? ' (' + attr.unit + ')' : '');
+      const suffix = required.has(id) ? ' *' : (declared.has(id) ? ' (tùy chọn)' : ' (hiện có)');
+      label.textContent = attr.name + (attr.unit ? ' (' + attr.unit + ')' : '') + suffix;
       const input = document.createElement(attr.is_multi_value ? 'textarea' : 'input');
       input.id = label.htmlFor;
       input.className = 'form-control';
@@ -217,7 +239,15 @@
     const data = new FormData(form);
     const rows = {};
     for (const [key, v] of variants) rows[key] = {sku: v.sku, variant_name: v.variant_name, price: v.price, sale_price: v.sale_price ?? '', components: v.components};
-    data.set('editor', JSON.stringify({variants: rows, default: fields.default_variant.value, specs, images: [...photos.keys()], thumbnail}));
+    const visibleIds = new Set(activeAttrIds());
+    const cleanSpecs = {};
+    for (const scope of ['common', ...variants.keys()]) {
+      cleanSpecs[scope] = {};
+      for (const [id, vals] of Object.entries(specs[scope] || {})) {
+        if (visibleIds.has(Number(id))) cleanSpecs[scope][id] = vals;
+      }
+    }
+    data.set('editor', JSON.stringify({variants: rows, default: fields.default_variant.value, specs: cleanSpecs, images: [...photos.keys()], thumbnail}));
     for (const [key, photo] of photos) if (photo.file) data.append('photos[' + key + ']', photo.file);
     submitting = true;
     errorBox.hidden = true;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Response;
-use App\Data\MockData;
+use App\Models\UserModel;
 
 final class AdminAccess
 {
@@ -51,7 +51,7 @@ final class AdminAccess
     {
         $id = $_SESSION['admin_user']['id'] ?? null;
         if (!$id) return null;
-        $user = UserManagement::identity($id);
+        $user = UserManagement::identity((int) $id);
         if ($user && self::navigation($user['role'])) return $user;
         self::logout();
         return null;
@@ -59,23 +59,20 @@ final class AdminAccess
 
     public static function signIn(string $email, string $password): bool
     {
-        $roles = array_column(MockData::rows('roles'), 'code', 'id');
-        foreach (MockData::rows('users') as $user) {
-            $role = $roles[$user['role_id']];
-            if (strcasecmp($user['email'], $email) !== 0 || $user['status'] !== 'active'
-                || !empty($user['deleted_at']) || !self::navigation($role)
-                || !password_verify($password, $user['password_hash'])) continue;
-            session_regenerate_id(true);
-            unset($_SESSION['_csrf_token']);
-            $_SESSION['admin_user'] = ['id' => $user['id'], 'full_name' => $user['full_name'], 'role' => $role];
-            return true;
+        $user = UserModel::findActiveByEmail(trim($email));
+        if (!$user || $user['status'] !== 'active' || !self::navigation($user['role'])
+            || !password_verify($password, (string) $user['password_hash'])) {
+            return false;
         }
-        return false;
+        session_regenerate_id(true);
+        unset($_SESSION['_csrf_token'], $_SESSION['pos_preview'], $_SESSION['pos_secrets']);
+        $_SESSION['admin_user'] = ['id' => $user['id'], 'full_name' => $user['full_name'], 'role' => $user['role']];
+        return true;
     }
 
     public static function logout(): void
     {
-        unset($_SESSION['admin_user'], $_SESSION['_csrf_token']);
+        unset($_SESSION['admin_user'], $_SESSION['_csrf_token'], $_SESSION['pos_preview'], $_SESSION['pos_secrets']);
         session_regenerate_id(true);
     }
 

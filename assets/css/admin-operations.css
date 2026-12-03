@@ -1,8 +1,5 @@
-.ops-tabs, .operation-buttons, .user-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ops-tabs { margin-bottom: 20px; border-bottom: 1px solid var(--border-hairline); }
-.ops-tabs a, .ops-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; color: var(--accent-link); font-size: 14px; }
-.ops-tabs a { padding: 0 14px; color: var(--text-secondary); border-bottom: 2px solid transparent; }
-.ops-tabs a[aria-current] { border-color: var(--accent-blue); color: var(--text-primary); font-weight: 600; }
+.operation-buttons, .user-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ops-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; color: var(--accent-link); font-size: 14px; }
 button.ops-link { background: transparent; border: 0; padding: 0 4px; }
 .user-filters { padding: 18px 24px; gap: 14px; align-items: end; }
 .user-filters label, .directory-form label { display: grid; gap: 5px; font-weight: 550; font-size: 13px; }
@@ -27,5 +24,4 @@ button.ops-link { background: transparent; border: 0; padding: 0 4px; }
   .ops-table td { min-width: 110px; }
   .order-content { padding-inline: 14px; }
   .order-steps { margin-inline: 14px; }
-  .ops-tabs a { font-size: 13px; padding-inline: 8px; }
 }

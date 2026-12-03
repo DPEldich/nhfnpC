@@ -7,19 +7,17 @@ use App\Core\Csrf;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\View;
-use App\Services\StorefrontContext;
-use App\Data\MockData;
-use App\Services\ProductFeedback;
+use App\Models\{CategoryModel, ProductModel};
+use App\Services\{ProductFeedback, StorefrontContext};
 use DomainException;
 
 final class ProductController
 {
     public function show(): void
     {
-        $products = MockData::products();
         $layout = StorefrontContext::data() + ['pageStyles' => ['css/catalog-product.css']];
         $slug = is_string(Request::get('slug', '')) ? Request::string('slug', 'pc-gaming-i5-14400f-rtx-5060ti') : '';
-        $product = array_column($products, null, 'slug')[$slug] ?? null;
+        $product = ProductModel::findBySlug($slug);
         if (!$product || !$product['is_active'] || !array_filter(array_column($product['variants'], 'is_active'))) {
             http_response_code(404);
             View::render('storefront/product_not_found', ['pageTitle' => 'Không tìm thấy sản phẩm'] + $layout);
@@ -30,7 +28,7 @@ final class ProductController
         $options = [];
         foreach ($variants as $variant) {
             $options[$variant['sku']] = $variant + [
-                'specs' => MockData::specifications($product, $variant) + $this->buildSpecs($variant),
+                'specs' => ProductModel::specifications($product, $variant) + $this->buildSpecs($variant),
                 'available' => $this->available($variant),
             ];
         }
@@ -40,7 +38,7 @@ final class ProductController
         View::render('storefront/product_detail', [
             'pageTitle' => $product['name'] . ' — nhfnpC', 'product' => $product,
             'options' => $options, 'selected' => $selected,
-            'category' => array_column(MockData::rows('categories'), null, 'id')[$product['category_id']],
+            'category' => CategoryModel::byId()[$product['category_id']],
             'error' => $error, 'pageScripts' => ['storefront/product.js'],
         ] + $feedback->forProduct($product['id']) + $layout, 'storefront');
     }

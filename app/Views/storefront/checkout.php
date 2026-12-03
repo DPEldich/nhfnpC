@@ -33,6 +33,7 @@ $payment = $get('payment_method', 'cod');
                             <?= $name === 'receiver_phone' ? 'pattern="0[0-9]{9}"' : '' ?>
                             value="<?= e($get($name, ['receiver_name' => $buyer['full_name'], 'receiver_phone' => $buyer['phone']][$name] ?? '')) ?>"></label>
                     <?php endforeach; ?>
+                    <label class="form-check save-address-check"><input class="form-check-input" type="checkbox" name="save_address" value="1" <?= empty($addresses) || !empty($entered['save_address']) ? 'checked' : '' ?>> Lưu địa chỉ này vào sổ địa chỉ của tôi</label>
                 </div>
             </fieldset>
             <fieldset class="buyer-block"><legend>Phương thức thanh toán</legend>

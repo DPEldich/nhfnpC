@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Data\{DemoStore, MockData};
+use App\Core\Database;
+use App\Models\{InventoryModel, OrderModel, ProductModel, SerialModel, SupplierModel, WarrantyModel};
 use DateTimeImmutable;
 use DomainException;
 
@@ -20,7 +21,7 @@ final class WarrantyService
 
     public static function verifyPos(string $code, string $token): array
     {
-        $order = array_column(MockData::rows('orders'), null, 'order_code')[$code] ?? null;
+        $order = OrderModel::findByCode($code);
         if (!$order || $order['order_channel'] !== 'offline_pos' || $order['customer_id'] !== null
             || !$token || !hash_equals($order['pos_claim_token_hash'] ?? '', hash('sha256', $token))) {
             throw new DomainException('Mã hóa đơn hoặc mã bí mật chưa đúng.');
@@ -30,9 +31,20 @@ final class WarrantyService
 
     public static function forSerial(string $code): array
     {
-        $serial = array_column(MockData::rows('product_serials'), null, 'serial_code')[$code] ?? null;
-        foreach (MockData::rows('sale_receipts') as $line) {
-            if ($serial && $line['serial_id'] === $serial['id']) return self::device($line);
+        $serial = SerialModel::findByCode(strtoupper(trim($code)));
+        if (!$serial) {
+            throw new DomainException('Không tìm thấy thiết bị đã xuất bán với mã serial này.');
+        }
+        $line = InventoryModel::saleLineForSerial((int) $serial['id']);
+        if ($line) {
+            return self::device($line);
+        }
+        $claim = WarrantyModel::findByReplacementSerial((int) $serial['id']);
+        if ($claim) {
+            $lines = InventoryModel::saleReceiptLines(null, $claim['sale_receipt_item_id']);
+            if ($lines) {
+                return self::device(array_replace($lines[0], ['serial_id' => (int) $serial['id']]));
+            }
         }
         throw new DomainException('Không tìm thấy thiết bị đã xuất bán với mã serial này.');
     }
@@ -40,40 +52,63 @@ final class WarrantyService
     public static function forPos(int $verifiedOrderId): array
     {
         $devices = [];
-        foreach (MockData::rows('sale_receipts') as $line) {
-            if ($line['order_id'] === $verifiedOrderId) $devices[$line['receipt_item_id']] = self::device($line);
+        foreach (InventoryModel::saleReceiptLines($verifiedOrderId) as $line) {
+            $devices[$line['receipt_item_id']] = self::deliveredDevice($line);
         }
         return $devices;
     }
 
-    private static function device(array $line): array
+    public static function deliveredDevice(array $line): array
     {
-        $order = array_column(MockData::rows('orders'), null, 'id')[$line['order_id']];
-        $variant = array_column(MockData::rows('product_variants'), null, 'id')[$line['variant_id']];
-        $serial = array_column(MockData::rows('product_serials'), null, 'id')[$line['serial_id']] ?? null;
+        foreach (WarrantyModel::completedReplacementsForLine((int) $line['receipt_item_id']) as $claim) {
+            if ($claim['serial_id'] === $line['serial_id'] && !empty($claim['replacement_serial_id'])) {
+                $line['serial_id'] = $claim['replacement_serial_id'];
+            }
+        }
+        return self::device($line);
+    }
+
+    public static function device(array $line): array
+    {
+        $order = OrderModel::findById((int) $line['order_id']);
+        $variant = ProductModel::findVariantById((int) $line['variant_id']);
+        $serial = $line['serial_id'] !== null ? SerialModel::findById((int) $line['serial_id']) : null;
         $component = $line['order_item_component_id'] !== null;
         $item = $component
-            ? array_column(MockData::rows('order_item_components'), null, 'id')[$line['order_item_component_id']]
-            : array_column(MockData::rows('order_items'), null, 'id')[$line['order_item_id']];
-        $claims = array_filter(MockData::rows('warranty_claims'), static fn ($claim) =>
-            $claim['sale_receipt_item_id'] === $line['receipt_item_id'] && $claim['serial_id'] === $line['serial_id']);
-        $supplierId = $serial['supplier_id'] ?? $line['supplier_id'];
-        $start = $serial ? $serial['warranty_start_date'] : substr($order['completed_at'] ?? '', 0, 10);
+            ? OrderModel::findOrderComponentById((int) $line['order_item_component_id'])
+            : OrderModel::findOrderItemById((int) $line['order_item_id']);
+        $claims = WarrantyModel::forSaleLine((int) $line['receipt_item_id'], $line['serial_id']);
+        $supplierId = $serial ? (int) $serial['supplier_id'] : (int) $line['supplier_id'];
+        $start = $serial ? $serial['warranty_start_date'] : substr((string) ($order['completed_at'] ?? ''), 0, 10);
         $end = $serial['warranty_end_date'] ?? null;
-        if (!$serial && $start && $item['warranty_months'] > 0) {
-            $end = (new DateTimeImmutable($start))->modify('+' . $item['warranty_months'] . ' months')->format('Y-m-d');
+        if (!$serial && $start && (int) $item['warranty_months'] > 0) {
+            $end = OrderInventory::addMonths(new DateTimeImmutable($start), (int) $item['warranty_months'])->format('Y-m-d');
         }
-        $open = array_filter($claims, static fn ($c) => !in_array($c['status'], ['completed', 'rejected'], true));
-        $matchesSale = !$serial || ($serial['status'] === 'sold' && $serial['variant_id'] === $line['variant_id']
-            && $serial['order_item_id'] === $line['order_item_id'] && $serial['order_item_component_id'] === $line['order_item_component_id']);
+        $openCount = $serial
+            ? count(array_filter($claims, static fn ($c) => !in_array($c['status'], ['completed', 'rejected'], true)))
+            : WarrantyModel::countOpenForSaleLine((int) $line['receipt_item_id']);
+
+        $matchesSale = !$serial || (
+            $serial['status'] === 'sold'
+            && (int) $serial['variant_id'] === (int) $line['variant_id']
+            && ($serial['order_item_id'] === null ? null : (int) $serial['order_item_id']) === $line['order_item_id']
+            && ($serial['order_item_component_id'] === null ? null : (int) $serial['order_item_component_id']) === $line['order_item_component_id']
+        );
+        $suppliers = SupplierModel::namesMap();
         return array_replace($line, [
-            'order' => $order, 'name' => $item['component_name_snapshot'] ?? $item['product_name_snapshot'],
-            'image' => $variant['image_url'], 'sku' => $variant['sku'], 'serial_code' => $serial['serial_code'] ?? null,
-            'supplier_id' => $supplierId, 'supplier' => array_column(MockData::rows('suppliers'), 'company_name', 'id')[$supplierId],
-            'start' => $start, 'end' => $end, 'claims' => array_reverse($claims),
+            'order' => $order,
+            'name' => $item['component_name_snapshot'] ?? $item['product_name_snapshot'],
+            'image' => $variant['image_url'],
+            'sku' => $variant['sku'],
+            'serial_code' => $serial['serial_code'] ?? null,
+            'supplier_id' => $supplierId,
+            'supplier' => $suppliers[$supplierId] ?? '',
+            'start' => $start,
+            'end' => $end,
+            'claims' => array_reverse($claims),
             'eligible' => $order['order_status'] === 'completed' && $order['payment_status'] === 'paid'
                 && $matchesSale && $start && $start <= date('Y-m-d') && $end >= date('Y-m-d')
-                && count($open) < ($serial ? 1 : $line['quantity']),
+                && $openCount < ($serial ? 1 : (int) $line['quantity']),
         ]);
     }
 
@@ -84,23 +119,46 @@ final class WarrantyService
         return $order['order_channel'] === 'offline_pos' && $order['id'] === $posOrder;
     }
 
-    public static function claim(array $device, ?array $buyer, ?int $posOrder, string $issue): void
+    public static function claim(array $device, ?array $buyer, ?int $posOrder, string $issue, ?int $staff = null): int
     {
-        if (!self::authorized($device, $buyer, $posOrder)) throw new DomainException('Vui lòng xác thực quyền bảo hành của đơn hàng.');
-        if ($issue === '' || mb_strlen($issue) > 2000) throw new DomainException('Nhập mô tả sự cố từ 1 đến 2.000 ký tự.');
-        DemoStore::update('warranty_claims', static function (array &$rows) use ($device, $issue) {
-            // Re-read coverage and the open-claim count under the same lock used by both entry points.
+        if (!$staff && !self::authorized($device, $buyer, $posOrder)) {
+            throw new DomainException('Vui lòng xác thực quyền bảo hành của đơn hàng.');
+        }
+        $issue = trim($issue);
+        if ($issue === '' || mb_strlen($issue) > 2000) {
+            throw new DomainException('Nhập mô tả sự cố từ 1 đến 2.000 ký tự.');
+        }
+
+        return Database::transaction(static function () use ($device, $issue, $staff): int {
+            // Lock sale receipt item (and serial if present) under READ COMMITTED per database_design.md 3.3
+            $lockedLine = InventoryModel::lockReceiptItem((int) $device['receipt_item_id']);
+            if (!$lockedLine) {
+                throw new DomainException('Không tìm thấy chứng từ xuất bán hợp lệ.');
+            }
+            if ($device['serial_id'] !== null) {
+                SerialModel::findById((int) $device['serial_id'], true);
+            }
             $current = self::device($device);
-            if (!$current['eligible']) throw new DomainException('Thiết bị chưa đủ điều kiện hoặc đang có yêu cầu bảo hành.');
+            if (!$current['eligible']) {
+                throw new DomainException('Thiết bị chưa đủ điều kiện hoặc đang có yêu cầu bảo hành.');
+            }
             $order = $current['order'];
-            $rows[] = [
-                'id' => max([0, ...array_column(MockData::rows('warranty_claims'), 'id')]) + 1,
+            if ($current['serial_id'] !== null) {
+                SerialModel::setStatus((int) $current['serial_id'], 'warranty_processing');
+            }
+            return WarrantyModel::createClaim([
                 'claim_code' => 'BH-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4))),
-                'customer_id' => $order['customer_id'], 'customer_name' => $order['customer_name'], 'customer_phone' => $order['customer_phone'],
-                'variant_id' => $current['variant_id'], 'supplier_id' => $current['supplier_id'], 'serial_id' => $current['serial_id'],
-                'sale_receipt_item_id' => $current['receipt_item_id'], 'issue_description' => $issue,
-                'status' => 'submitted', 'created_at' => date('Y-m-d H:i:s'),
-            ];
-        });
+                'sale_receipt_item_id' => $current['receipt_item_id'],
+                'variant_id' => $current['variant_id'],
+                'serial_id' => $current['serial_id'],
+                'customer_id' => $order['customer_id'],
+                'customer_name' => $order['customer_name'],
+                'customer_phone' => $order['customer_phone'],
+                'received_by_staff_id' => $staff,
+                'supplier_id' => $current['supplier_id'],
+                'issue_description' => $issue,
+                'status' => $staff ? 'received_by_staff' : 'submitted',
+            ], $staff ?? $order['customer_id']);
+        }, 'READ COMMITTED');
     }
 }

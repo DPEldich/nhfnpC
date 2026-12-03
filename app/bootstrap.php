@@ -37,6 +37,8 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
+App\Core\ErrorHandler::register();
+
 if (!function_exists('app_config')) {
     function app_config(string $key, mixed $default = null): mixed
     {

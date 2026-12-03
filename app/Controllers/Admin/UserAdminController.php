@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Core\{Csrf, Request, Response, View};
-use App\Data\MockData;
+use App\Models\{SupplierModel, UserModel};
 use App\Services\{AdminAccess, UserManagement};
 use DomainException;
 
@@ -16,8 +16,8 @@ final class UserAdminController
         $tab = Request::get('tab') === 'suppliers' ? 'suppliers' : 'accounts';
         if (Request::method() === 'POST') $this->submit($page['user']['id']);
         $roles = UserManagement::roles();
-        $partners = MockData::rows('suppliers');
-        $all = MockData::rows('users');
+        $partners = SupplierModel::all();
+        $all = UserModel::all(true);
         $names = array_column($all, 'email', 'id');
         $linked = array_column($partners, 'id', 'user_id');
         $available = array_filter($all, static fn ($u) => $roles[$u['role_id']]['code'] === 'NCC' && empty($u['deleted_at'])

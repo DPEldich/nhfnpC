@@ -20,7 +20,8 @@ final class CartController
         if ($post && !Csrf::verify()) Response::error('Phiên đã hết hạn. Hãy tải lại trang.', 403);
         $action = Request::post('action');
         $sku = Request::post('sku');
-        if ($post && $action === 'add' && is_string($sku) && !BuyerAuth::current()) $_SESSION['pending_add'] = $sku;
+        $qty = $action === 'add' ? max(1, Request::int('qty', 1, 'post')) : 1;
+        if ($post && $action === 'add' && is_string($sku) && !BuyerAuth::current()) $_SESSION['pending_add'] = ['sku' => $sku, 'qty' => $qty];
         $buyer = BuyerAuth::requireBuyer('cart.php');
         $cart = new ShoppingCart($buyer, !($post && $action === 'add'));
         $error = $_SESSION['cart_notice'] ?? '';
@@ -28,7 +29,7 @@ final class CartController
         if ($post) {
             try {
                 if ($action === 'coupon') $cart->voucher(is_string(Request::post('coupon')) ? Request::post('coupon') : '');
-                else $cart->change(is_string($action) ? $action : '', is_string($sku) ? $sku : '');
+                else $cart->change(is_string($action) ? $action : '', is_string($sku) ? $sku : '', $qty);
             } catch (DomainException $e) {
                 if (Request::isAjax()) Response::error($e->getMessage(), 422);
                 $error = $e->getMessage();

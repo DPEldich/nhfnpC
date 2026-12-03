@@ -72,7 +72,7 @@
           const text = document.createElement('span');
           text.textContent = item.name;
           const price = document.createElement('small');
-          price.textContent = formatVnd(item.price);
+          price.textContent = formatVnd(item.price) + (item.is_flash_sale ? ' · Flash Sale' : '');
           text.append(price);
           link.append(img, text);
           results.append(link);

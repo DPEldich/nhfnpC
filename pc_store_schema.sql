@@ -46,6 +46,7 @@ CREATE TABLE `users` (
   `blocked_reason` VARCHAR(255) NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `revision` INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Phien ban tang don dieu chong ghi de cung giay',
   `deleted_at` TIMESTAMP NULL DEFAULT NULL COMMENT 'Soft delete cho ADMIN de bao toan lich su don/thu chi',
   `active_email` VARCHAR(150) GENERATED ALWAYS AS (
     CASE WHEN `deleted_at` IS NULL THEN `email` ELSE NULL END
@@ -148,6 +149,7 @@ CREATE TABLE `products` (
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `revision` INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Phien ban tang don dieu chong ghi de cung giay',
   `deleted_at` TIMESTAMP NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_products_slug` (`slug`),
@@ -272,6 +274,7 @@ CREATE TABLE `pc_builds` (
   `name` VARCHAR(150) NOT NULL DEFAULT 'Cấu hình 1',
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `revision` INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Phien ban tang don dieu chong ghi de cung giay',
   PRIMARY KEY (`id`),
   KEY `idx_pc_builds_user` (`user_id`),
   KEY `idx_pc_builds_session` (`session_id`),
@@ -378,6 +381,8 @@ CREATE TABLE `carts` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` BIGINT UNSIGNED NULL,
   `session_id` VARCHAR(128) NULL,
+  `coupon_code` VARCHAR(50) NULL DEFAULT NULL COMMENT 'Ma giam gia dang ap dung ben vung theo gio hang DB',
+  `version` INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Phien ban gio hang tang don dieu cho checkout nguyen tu',
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_carts_user` (`user_id`),
@@ -417,6 +422,8 @@ CREATE TABLE `orders` (
   `customer_phone` VARCHAR(20) NOT NULL,
   `shipping_address` VARCHAR(255) NULL,
   `pos_claim_token_hash` CHAR(64) NULL COMMENT 'SHA-256 ma bi mat in tren hoa don POS vang lai de xac thuc bao hanh/nhan don',
+  `checkout_token` CHAR(64) NULL DEFAULT NULL COMMENT 'SHA-256 token chong dat trung cho cung snapshot gio hang',
+  `cart_version_snapshot` BIGINT UNSIGNED NULL DEFAULT NULL COMMENT 'Phien ban gio hang DB da tieu thu khi tao don online',
   `note` TEXT NULL,
   `paid_at` DATETIME NULL,
   `completed_at` DATETIME NULL,
@@ -425,6 +432,8 @@ CREATE TABLE `orders` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_orders_code` (`order_code`),
   UNIQUE KEY `uk_orders_pos_token` (`pos_claim_token_hash`),
+  UNIQUE KEY `uk_orders_customer_token` (`customer_id`, `checkout_token`),
+  UNIQUE KEY `uk_orders_customer_cart_ver` (`customer_id`, `cart_version_snapshot`),
   KEY `idx_orders_customer_status` (`customer_id`, `order_status`),
   KEY `idx_orders_created_channel` (`created_at`, `order_channel`),
   CONSTRAINT `fk_orders_customer` FOREIGN KEY (`customer_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
@@ -825,7 +834,11 @@ INSERT INTO `attributes` (`code`, `name`, `unit`, `data_type`, `is_multi_value`,
   ('resolution',            'Độ phân giải',                NULL,    'text',   0, 1, 1, 0),
   ('refresh_rate_hz',       'Tần số quét',                 'Hz',    'number', 0, 1, 1, 0),
   ('panel_type',            'Tấm nền',                     NULL,    'text',   0, 1, 0, 0),
-  ('connection_type',       'Kiểu kết nối (Gear)',         NULL,    'text',   1, 1, 1, 0);
+  ('connection_type',       'Kiểu kết nối (Gear)',         NULL,    'text',   1, 1, 1, 0),
+  ('m2_interface',          'Giao tiếp khe M.2',           NULL,    'text',   1, 0, 0, 1),
+  ('m2_lengths',            'Chiều dài M.2 hỗ trợ',        'mm',    'text',   1, 0, 0, 1),
+  ('m2_lane_sharing',       'Chia sẻ lane PCIe / SATA',    NULL,    'text',   0, 0, 0, 1),
+  ('storage_length_mm',     'Chuẩn chiều dài ổ M.2',       NULL,    'text',   0, 0, 0, 1);
 
 -- Chuong trinh uu dai tu dong giam 10% cho Nhan vien (role = NV)
 INSERT INTO `promotions` (`code`, `name`, `discount_type`, `discount_value`, `max_discount_amount`, `min_order_amount`, `applicable_role_id`, `is_auto_apply`, `start_at`, `end_at`, `is_active`)

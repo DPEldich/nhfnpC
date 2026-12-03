@@ -1,6 +1,6 @@
-.newsroom, .coverage { padding-block: clamp(36px, 6vw, 84px); }
-.newsroom h1, .coverage h1 { margin: 0; font-size: clamp(2.25rem, 4.5vw, 4rem); line-height: 1.08; letter-spacing: -.055em; }
-.newsroom h2, .coverage h2 { font-size: clamp(1.45rem, 2.2vw, 2.2rem); letter-spacing: -.04em; }
+.newsroom, .coverage { padding-block: clamp(28px, 4vw, 52px); }
+.newsroom h1, .coverage h1 { margin: 0; font-size: var(--storefront-title-size); line-height: 1.08; letter-spacing: -.035em; }
+.newsroom h2, .coverage h2 { font-size: clamp(1.45rem, 2.2vw, 2.2rem); letter-spacing: -.03em; }
 .newsroom time, .claim-log time, .device-specs { font-variant-numeric: tabular-nums; }
 .newsroom time, .story-byline, .lookup-help, .claim-log time { color: var(--text-secondary); font-size: .875rem; }
 .news-hero, .news-tile { display: grid; border-radius: 24px; overflow: hidden; background: var(--bg-secondary); color: var(--text-primary); height: 100%; }
@@ -20,7 +20,7 @@
 .news-tile h3 { font-size: 1.25rem; letter-spacing: -.025em; line-height: 1.4; margin: 8px 0 0; }
 .back-news, .coverage-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-link); }
 .news-story { max-width: 780px; margin: 28px auto 0; font-size: 1.125rem; line-height: 1.75; }
-.news-story h1 { font-size: clamp(2rem, 4vw, 3.2rem); margin-block: 14px 20px; }
+.news-story h1 { margin-block: 14px 20px; }
 .story-lead { font-size: 1.25rem; }
 .news-story .news-art { height: clamp(180px, 27vw, 330px); border-radius: 22px; margin: 30px 0; }
 

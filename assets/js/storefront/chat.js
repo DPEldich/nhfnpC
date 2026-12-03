@@ -7,7 +7,13 @@
   const form = widget.querySelector('form');
   let interval;
   let lastId = 0;
+  let thread = null;
   function append(items) {
+    if (items.length && thread !== items[0].conversation_id) {
+      thread = items[0].conversation_id;
+      log.replaceChildren();
+      lastId = 0;
+    }
     for (const item of items) {
       if (item.id <= lastId) continue;
       const message = document.createElement('p');

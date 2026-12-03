@@ -2,9 +2,9 @@
 .purchase-page { padding-bottom: 52px; }
 .purchase-crumb { min-height: 58px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-secondary); }
 .purchase-crumb a { color: inherit; }
-.purchase h1 { font-size: clamp(34px,4vw,56px); font-weight: 650; letter-spacing: -.055em; line-height: 1.12; margin: 12px 0 30px; }
+.purchase h1 { font-size: var(--storefront-title-size); font-weight: 650; letter-spacing: -.035em; line-height: 1.12; margin: 12px 0 30px; }
 .purchase h1 span { color: var(--accent-blue); }
-.purchase h2, .buyer-block legend { font-weight: 650; font-size: clamp(21px,2vw,29px); letter-spacing: -.04em; margin: 0 0 16px; }
+.purchase h2, .buyer-block legend { font-weight: 650; font-size: clamp(21px,2vw,29px); letter-spacing: -.03em; margin: 0 0 16px; }
 .purchase h3 { font-weight: 600; font-size: 17px; line-height: 1.4; letter-spacing: -.02em; }
 .purchase .subtle, .purchase small, .summary-note { color: var(--text-secondary); }
 .purchase .form-control { min-height: 44px; border: 1px solid var(--border-input); border-radius: 10px; background: var(--bg-surface); color: var(--text-primary); }
@@ -65,6 +65,8 @@
 .form-switch { min-height: 44px; align-content: center; cursor: pointer; }
 .delivery-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
 .delivery-fields input { margin-top: 6px; }
+.delivery-fields .save-address-check { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; font-weight: 500; padding-left: 0; margin: 4px 0 0; }
+.delivery-fields .save-address-check .form-check-input { margin: 0; float: none; flex-shrink: 0; }
 .checkout-summary summary { min-height: 44px; font-size: 20px; font-weight: 650; }
 .checkout-summary summary span { font-size: 13px; color: var(--text-secondary); font-weight: 400; }
 .mini-line { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border-hairline); font-size: 14px; }

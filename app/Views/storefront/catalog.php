@@ -55,10 +55,15 @@
             <noscript>Hãy bật JavaScript để dùng bộ lọc và phân trang.</noscript>
         </section>
     </div>
-    <template id="catalog-cards">
-        <?php foreach ($products as $product) View::partial('product_card', compact('product')); ?>
+    <template id="catalog-card-template">
+        <article class="bento-card product-card">
+            <a class="product-open text-reset" href="<?= e(url('product.php')) ?>">
+                <span class="product-photo"><img src="" alt="" loading="lazy"></span>
+                <span class="product-brand"></span>
+                <strong></strong>
+                <span class="price"></span>
+                <span class="open-mark"><?php View::partial('icon', ['name' => 'arrow-up-right']); ?></span>
+            </a>
+        </article>
     </template>
-    <template id="catalog-pager"><?php View::partial('pagination', [
-        'totalPages' => (int) ceil(count($products) / $perPage), 'page' => 1, 'path' => 'catalog.php',
-    ]); ?></template>
 </div>

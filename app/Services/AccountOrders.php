@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Data\{DemoStore, MockData};
+use App\Models\WarrantyModel;
 use DomainException;
 
 final class AccountOrders
@@ -22,8 +22,7 @@ final class AccountOrders
 
     public static function claims(int $owner): array
     {
-        $all = MockData::rows('warranty_claims');
-        return array_reverse(array_values(array_filter($all, static fn ($r) => $r['customer_id'] === $owner)));
+        return WarrantyModel::byCustomer($owner);
     }
 
     public static function eligibleSerials(array $order): array

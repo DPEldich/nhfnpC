@@ -28,27 +28,47 @@ $path = 'product.php?' . http_build_query(['slug' => $product['slug'], 'sku' => 
             <p class="eyebrow detail-brand"><?= e($product['brand']) ?></p>
             <h1><?= e($product['name']) ?></h1><p class="detail-intro"><?= e($product['short_description']) ?></p>
             <div class="sku-summary" aria-live="polite">
-                <?php foreach ($options as $option): ?><div data-panel="<?= e($option['sku']) ?>" <?= $option['id'] === $selected['id'] ? '' : 'hidden' ?>>
-                    <p class="detail-price price"><?= e(format_vnd($option['sale_price'] ?? $option['price'])) ?>
-                        <?php if ($option['sale_price'] !== null): ?><del><?= e(format_vnd($option['price'])) ?></del><?php endif; ?></p>
+                <?php foreach ($options as $option):
+                    $displayPrice = $option['effective_price'] ?? ($option['sale_price'] ?? $option['price']);
+                    $flash = $option['flash_sale'] ?? null;
+                ?><div data-panel="<?= e($option['sku']) ?>" <?= $option['id'] === $selected['id'] ? '' : 'hidden' ?>>
+                    <?php if ($flash): ?><p class="detail-flash">Flash Sale · Còn <?= e($flash['remaining']) ?> suất<?= $flash['max_per_user'] ? ' · Tối đa ' . e($flash['max_per_user']) . '/khách' : '' ?></p><?php endif; ?>
+                    <p class="detail-price price"><?= e(format_vnd($displayPrice)) ?>
+                        <?php if ($displayPrice < $option['price']): ?><del><?= e(format_vnd($option['price'])) ?></del><?php endif; ?></p>
                     <p class="sku-meta"><span class="stock <?= $option['available'] ? 'in-stock' : '' ?>"><?= e($option['available'] ? 'Còn ' . $option['available'] . ($option['components'] ? ' bộ có thể ráp' : ' sản phẩm') : 'Hết hàng') ?></span>
                         <span>SKU <?= e($option['sku']) ?></span></p>
                 </div><?php endforeach; ?>
             </div>
             <h2 class="option-title">Chọn phiên bản</h2>
             <div class="sku-options">
-                <?php foreach ($options as $option): ?>
+                <?php foreach ($options as $option):
+                    $displayPrice = $option['effective_price'] ?? ($option['sale_price'] ?? $option['price']);
+                    $flash = $option['flash_sale'] ?? null;
+                    $maxQty = $option['available'];
+                    if ($flash) $maxQty = min($maxQty, $flash['remaining'], $flash['max_per_user'] ?? $maxQty);
+                ?>
                     <a class="apple-option-card sku-option" data-sku="<?= e($option['sku']) ?>" data-id="<?= e($option['id']) ?>"
-                       data-available="<?= e($option['available']) ?>" data-image="<?= e(asset($option['image_url'])) ?>" data-alt="<?= e($product['name'] . ' — ' . $option['variant_name']) ?>"
+                       data-available="<?= e($option['available']) ?>" data-max="<?= e(max(1, $maxQty)) ?>" data-image="<?= e(asset($option['image_url'])) ?>" data-alt="<?= e($product['name'] . ' — ' . $option['variant_name']) ?>"
                        aria-current="<?= e($selected['id'] === $option['id'] ? 'true' : 'false') ?>"
                        href="<?= e(url('product.php?' . http_build_query(['slug' => $product['slug'], 'sku' => $option['sku']]))) ?>">
-                        <span><?= e($option['variant_name']) ?></span><strong class="price"><?= e(format_vnd($option['sale_price'] ?? $option['price'])) ?></strong>
+                        <span><?= e($option['variant_name']) ?><?php if ($flash): ?> <small class="sale-chip">Flash Sale</small><?php endif; ?></span>
+                        <strong class="price"><?= e(format_vnd($displayPrice)) ?></strong>
                     </a>
                 <?php endforeach; ?>
             </div>
-            <form method="post" action="<?= e(url('cart.php')) ?>" class="mt-3">
+            <?php
+                $selFlash = $selected['flash_sale'] ?? null;
+                $selMax = $selected['available'];
+                if ($selFlash) $selMax = min($selMax, $selFlash['remaining'], $selFlash['max_per_user'] ?? $selMax);
+            ?>
+            <form method="post" action="<?= e(url('cart.php')) ?>" class="bag-buy-form mt-3">
                 <?= csrf_field() ?><input type="hidden" name="action" value="add">
                 <input type="hidden" id="bag-sku" name="sku" value="<?= e($selected['sku']) ?>">
+                <div class="qty-picker" role="group" aria-label="Chọn số lượng">
+                    <button type="button" class="qty-step" data-step="-1" aria-label="Giảm số lượng" <?= $selected['available'] ? '' : 'disabled' ?>>−</button>
+                    <input type="number" id="bag-qty" name="qty" value="1" min="1" max="<?= e(max(1, $selMax)) ?>" inputmode="numeric" aria-label="Số lượng" <?= $selected['available'] ? '' : 'disabled' ?>>
+                    <button type="button" class="qty-step" data-step="1" aria-label="Tăng số lượng" <?= $selected['available'] ? '' : 'disabled' ?>>+</button>
+                </div>
                 <button class="btn-apple" id="bag-add" <?= $selected['available'] ? '' : 'disabled' ?>>Thêm vào giỏ hàng</button>
             </form>
         </div>
@@ -58,9 +78,9 @@ $path = 'product.php?' . http_build_query(['slug' => $product['slug'], 'sku' => 
     <section class="detail-section" id="specs"><h2>Thông số kỹ thuật</h2>
         <?php foreach ($options as $option): ?><div data-panel="<?= e($option['sku']) ?>" <?= $option['id'] === $selected['id'] ? '' : 'hidden' ?>>
             <?php if ($option['components']): ?><h3>Cấu hình <?= e($option['variant_name']) ?></h3>
-                <div class="table-responsive"><table class="table spec-table"><thead><tr><th>Linh kiện</th><th>Phiên bản</th><th>SL</th></tr></thead><tbody>
+                <div class="table-responsive"><table class="table spec-table"><thead><tr><th>Linh kiện</th><th>Phiên bản</th><th>SL</th><th>Bảo hành</th></tr></thead><tbody>
                     <?php foreach ($option['components'] as $part): ?><tr><th scope="row"><?= e($part['name']) ?></th>
-                        <td><?= e($part['variant_name']) ?><small><?= e($part['sku']) ?></small></td><td><?= e($part['quantity']) ?></td></tr><?php endforeach; ?>
+                        <td><?= e($part['variant_name']) ?><small><?= e($part['sku']) ?></small></td><td><?= e($part['quantity']) ?></td><td><?= e($part['warranty_months']) ?> tháng</td></tr><?php endforeach; ?>
                 </tbody></table></div>
             <?php endif; ?>
             <dl class="tech-specs"><div><dt>Thương hiệu</dt><dd><?= e($product['brand']) ?></dd></div>

@@ -59,10 +59,12 @@ final class AuthController
             }
             BuyerAuth::signIn($user);
             if (isset($_SESSION['pending_add'])) {
-                $sku = $_SESSION['pending_add'];
+                $pending = $_SESSION['pending_add'];
                 unset($_SESSION['pending_add']);
+                $sku = is_array($pending) ? (string) ($pending['sku'] ?? '') : (string) $pending;
+                $qty = is_array($pending) ? max(1, (int) ($pending['qty'] ?? 1)) : 1;
                 try {
-                    (new ShoppingCart(BuyerAuth::current(), false))->change('add', $sku);
+                    (new ShoppingCart(BuyerAuth::current(), false))->change('add', $sku, $qty);
                 } catch (DomainException $error) {
                     $_SESSION['cart_notice'] = $error->getMessage();
                 }

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Data\{DemoStore, ProductCatalog};
+use App\Models\ProductModel;
 use DomainException;
 
 final class ProductPhotos
@@ -32,15 +32,13 @@ final class ProductPhotos
         return $photos;
     }
 
-    /** Keep gallery files referenced by another SKU or by a saved invoice. */
+    /** Keep gallery files still referenced in MySQL product_images or product_variants. */
     public static function discardUnused(array $paths): void
     {
         $uploads = array_filter($paths, static fn ($path) => is_string($path)
             && preg_match('~^uploads/products/[a-f0-9]{32}\.(jpg|png|webp)$~D', $path));
         if (!$uploads) return;
-        $used = array_merge(array_column(ProductCatalog::rows('product_images'), 'image_url'),
-            array_column(ProductCatalog::rows('product_variants'), 'image_url'));
-        foreach (DemoStore::rows('orders') as $order) array_push($used, ...array_column($order['items'], 'image_url'));
+        $used = ProductModel::allReferencedImageUrls();
         foreach (array_unique(array_diff($uploads, $used)) as $path) {
             if (is_file(APP_ROOT . '/' . $path)) unlink(APP_ROOT . '/' . $path);
         }
@@ -48,6 +46,8 @@ final class ProductPhotos
 
     public function rollback(): void
     {
-        foreach ($this->created as $path) unlink(APP_ROOT . '/' . $path);
+        foreach ($this->created as $path) {
+            if (is_file(APP_ROOT . '/' . $path)) unlink(APP_ROOT . '/' . $path);
+        }
     }
 }

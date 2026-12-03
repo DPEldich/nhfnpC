@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Core\{Csrf, Request, Response, View};
-use App\Data\MockData;
-use App\Services\{AdminAccess, AdminReports, BuyerOrders};
+use App\Models\{OrderModel, WarrantyModel};
+use App\Services\{AdminAccess, AdminReports};
 use DateTimeImmutable;
 use DomainException;
 
@@ -24,13 +24,12 @@ final class DashboardController
         $filters = ['date' => $date->format('Y-m-d')] + compact('period', 'from', 'to', 'sort');
         $error = '';
         if (Request::method() === 'POST') $error = $this->record($page['user']['id'], $filters);
-        $orders = BuyerOrders::all();
-        $pending = count(array_filter($orders, static fn ($o) => $o['order_status'] === 'pending'));
-        $open = count(array_filter(MockData::rows('warranty_claims'), static fn ($c) => !in_array($c['status'], ['completed', 'rejected'], true)));
+        $pending = OrderModel::countByStatus('pending');
+        $open = WarrantyModel::openCount();
         $flash = $_SESSION['admin_flash'] ?? '';
         unset($_SESSION['admin_flash']);
         View::render('admin/dashboard', $page + $filters + AdminReports::finance($date, $period) + [
-            'customers' => AdminReports::ranking($orders, $from, $to, $sort), 'periods' => AdminReports::PERIODS,
+            'customers' => AdminReports::ranking($from, $to, $sort), 'periods' => AdminReports::PERIODS,
             'filters' => $filters, 'eventToken' => bin2hex(random_bytes(16)), 'pageScripts' => ['vendor/chartjs/chart.umd.min.js', 'js/admin/dashboard.js'],
         ] + compact('pending', 'open', 'error', 'flash'), 'admin');
     }

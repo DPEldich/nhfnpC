@@ -8,13 +8,17 @@
     </section>
     <p id="build-notice" role="status"></p>
     <div class="studio-grid">
-        <details class="compatibility surface-card" id="compatibility" open>
-            <summary><span>Kiểm tra tương thích</span><strong id="compat-state"></strong></summary>
-            <div class="power-summary"><span>Công suất ước tính</span><strong id="power-text"></strong>
-                <progress id="power-meter" aria-label="Công suất CPU và GPU trên công suất nguồn" max="1" value="0"></progress>
-                <small>TDP của CPU và GPU, cộng thêm 150 W khi chọn nguồn.</small></div>
-            <ul id="compat-list"></ul>
-        </details>
+        <div class="studio-sidebar">
+            <details class="compatibility surface-card" id="compatibility" open>
+                <summary><span>Kiểm tra tương thích</span><strong id="compat-state"></strong></summary>
+                <div class="power-summary"><span>Công suất ước tính</span><strong id="power-text"></strong>
+                    <progress id="power-meter" aria-label="Công suất CPU và GPU trên công suất nguồn" max="1" value="0"></progress>
+                    <small>TDP của CPU và GPU, cộng thêm 150 W khi chọn nguồn.</small></div>
+                <ul id="compat-list"></ul>
+            </details>
+            <div class="studio-bar"><div><small>Tổng linh kiện · <span id="build-count">0</span></small><strong id="build-total">0 ₫</strong></div>
+                <button class="btn-apple" id="cart-build" disabled>Thêm tất cả vào giỏ</button></div>
+        </div>
         <section class="build-slots"><h2>Linh kiện</h2>
             <?php foreach ($slots as $key => $label): ?>
             <article class="slot-row" data-slot="<?= e($key) ?>"><div class="slot-head"><div><p class="studio-meta"><?= e(strtoupper($key)) ?></p>
@@ -22,8 +26,6 @@
                 <div class="slot-selection"></div></article><?php endforeach; ?>
         </section>
     </div>
-    <div class="studio-bar"><div><small>Tổng linh kiện · <span id="build-count">0</span></small><strong id="build-total">0 ₫</strong></div>
-        <button class="btn-apple" id="cart-build" disabled>Thêm tất cả vào giỏ</button></div>
     <div class="modal fade" id="componentPickerModal" tabindex="-1" aria-labelledby="picker-title">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg"><div class="modal-content">
             <div class="modal-header"><h2 id="picker-title">Chọn linh kiện</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>

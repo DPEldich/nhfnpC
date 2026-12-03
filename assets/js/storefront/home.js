@@ -21,8 +21,7 @@
   new ResizeObserver(updateArrows).observe(rail);
   updateArrows();
 
-  const timer = document.querySelector('.countdown');
-  function tick() {
+  function tick(timer) {
     const now = Math.floor(Date.now() / 1000);
     const upcoming = now < Number(timer.dataset.start);
     const seconds = Math.max(0, Number(upcoming ? timer.dataset.start : timer.dataset.end) - now);
@@ -31,8 +30,9 @@
     const clock = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60];
     timer.querySelector('time').textContent = days + ' ngày ' + clock.map(n => String(n).padStart(2, '0')).join(':');
   }
-  tick();
-  setInterval(tick, 1000);
+  const timers = document.querySelectorAll('.countdown');
+  timers.forEach(tick);
+  setInterval(() => timers.forEach(tick), 1000);
   document.querySelector('[data-coupon]').addEventListener('click', async event => {
     const code = event.currentTarget.dataset.coupon;
     try {

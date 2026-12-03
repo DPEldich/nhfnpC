@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Data\{MockData, ProductCatalog};
+use App\Core\Database;
+use App\Models\{CategoryModel, ProductModel};
 use DomainException;
 
 final class ProductService
@@ -11,22 +12,34 @@ final class ProductService
     public static function remove(int $id, string $intent, int $revision): string
     {
         $oldPhotos = [];
-        $message = ProductCatalog::change(static function (array &$tables) use ($id, $intent, $revision, &$oldPhotos) {
-            $product = self::current($tables, $id, $revision);
-            $variants = self::owned($tables['product_variants'], $id);
-            $sold = (bool)array_intersect_key($variants, ProductEditor::orderVariants());
-            if ($intent !== ($sold ? 'hide' : 'delete')) throw new DomainException('Lịch sử bán đã thay đổi. Vui lòng kiểm tra lại.');
+        $message = Database::transaction(static function () use ($id, $intent, $revision, &$oldPhotos): string {
+            $product = ProductModel::lockProduct($id);
+            if (!$product || $product['revision'] !== $revision) {
+                throw new DomainException('Sản phẩm đã thay đổi. Hãy tải lại trang trước khi tiếp tục.');
+            }
+            $variantIds = array_map('intval', array_column(
+                Database::fetchAll('SELECT id FROM product_variants WHERE product_id = ? ORDER BY id ASC FOR UPDATE', [$id]),
+                'id'
+            ));
+            $sold = (bool) array_intersect($variantIds, array_keys(ProductModel::soldVariantIds()));
+            if ($intent !== ($sold ? 'hide' : 'delete')) {
+                throw new DomainException('Lịch sử bán đã thay đổi. Vui lòng kiểm tra lại.');
+            }
             if ($sold) {
-                $product['is_active'] = 0;
-                $product['revision'] = $revision + 1;
-                self::replace($tables['products'], 'id', [$id], [$product]);
+                ProductModel::hide($id);
                 return 'Đã ẩn sản phẩm và giữ lại lịch sử hóa đơn.';
             }
-            self::checkComponentsInUse($tables, array_keys($variants));
-            $oldPhotos = array_column(self::owned($tables['product_images'], $id), 'image_url');
-            self::replace($tables['pc_prebuilt_items'], 'prebuilt_variant_id', array_keys($variants), []);
-            foreach (['product_variants', 'product_attributes', 'product_images'] as $name) self::replace($tables[$name], 'product_id', [$id], []);
-            self::replace($tables['products'], 'id', [$id], []);
+            if (ProductModel::hasRetailReferences($variantIds)) {
+                throw new DomainException('Cần giữ SKU đã lập phiếu nhập, có serial hoặc đã gắn với Flash Sale.');
+            }
+            if (ProductModel::hasPrebuiltReferences($variantIds)) {
+                throw new DomainException('Linh kiện đang dùng trong cấu hình PC. Hãy thay linh kiện trong cấu hình trước.');
+            }
+            $oldPhotos = array_column(
+                Database::fetchAll('SELECT image_url FROM product_images WHERE product_id = ?', [$id]),
+                'image_url'
+            );
+            ProductModel::deleteHard($id);
             return 'Đã xóa sản phẩm.';
         });
         ProductPhotos::discardUnused($oldPhotos);
@@ -38,26 +51,141 @@ final class ProductService
         $photos = new ProductPhotos();
         $oldPhotos = [];
         try {
-            ProductCatalog::change(static function (array &$tables) use ($form, $files, $actor, $id, $photos, &$oldPhotos) {
-                $old = $id === null ? [] : self::current($tables, $id, (int)($form['revision'] ?? -1));
-                $id ??= ++$tables['sequence']['products'];
-                $product = self::basic($form, $old, $id, $actor, $tables);
+            Database::transaction(static function () use ($form, $files, $actor, $id, $photos, &$oldPhotos): void {
+                $old = null;
+                if ($id !== null) {
+                    $old = ProductModel::lockProduct($id);
+                    if (!$old || $old['revision'] !== (int) ($form['revision'] ?? -1)) {
+                        throw new DomainException('Sản phẩm đã thay đổi. Hãy tải lại trang trước khi tiếp tục.');
+                    }
+                }
+                $basic = self::basic($form, $old ?? [], $id, $actor);
                 $editor = json_decode(self::string($form['editor'] ?? ''), true);
-                if (!is_array($editor) || !is_array($editor['specs'] ?? null)) throw new DomainException('Dữ liệu biểu mẫu không hợp lệ.');
-                $oldVariants = self::owned($tables['product_variants'], $id);
-                $variants = self::variants($editor, $tables, $id, $oldVariants);
-                $removed = array_diff(array_keys($oldVariants), array_column($variants, 'id'));
-                if (array_intersect($removed, array_keys(ProductEditor::orderVariants()))) throw new DomainException('Cần giữ SKU đã có trong hóa đơn.');
-                self::checkComponentsInUse($tables, $product['product_type'] === 'component' ? $removed : array_keys($oldVariants));
-                $attributes = self::attributes($editor['specs'] ?? [], $variants, $product, $tables);
-                $bom = self::bom($editor['variants'], $variants, $product, $tables);
-                $oldPhotos = array_column(self::owned($tables['product_images'], $id), 'image_url');
-                $images = self::images($editor, $photos->upload($files), $variants, $tables, $id);
-                self::replace($tables['products'], 'id', [$id], [$product]);
-                self::replace($tables['product_variants'], 'product_id', [$id], $variants);
-                self::replace($tables['product_images'], 'product_id', [$id], $images);
-                self::replace($tables['product_attributes'], 'product_id', [$id], $attributes);
-                self::replace($tables['pc_prebuilt_items'], 'prebuilt_variant_id', array_keys($oldVariants), $bom);
+                if (!is_array($editor) || !is_array($editor['specs'] ?? null)) {
+                    throw new DomainException('Dữ liệu biểu mẫu không hợp lệ.');
+                }
+
+                $oldVariants = $id !== null
+                    ? array_column(Database::fetchAll('SELECT * FROM product_variants WHERE product_id = ? ORDER BY id ASC FOR UPDATE', [$id]), null, 'id')
+                    : [];
+                $oldAttrRows = $id !== null
+                    ? Database::fetchAll('SELECT id, product_id, variant_id, attribute_id, value_text, value_number FROM product_attributes WHERE product_id = ? ORDER BY id ASC', [$id])
+                    : [];
+                $variantsInput = self::validateVariants($editor, $id, $oldVariants);
+                $keptIds = array_filter(array_column($variantsInput, 'existing_id'));
+                $removed = array_values(array_diff(array_keys($oldVariants), $keptIds));
+
+                // Validate EAV before mutating tables; preserves undeclared/legacy & compatibility data
+                $preparedAttrsByScope = self::prepareAttributes($editor['specs'] ?? [], $variantsInput, $basic, $old, $oldAttrRows);
+
+                if ($removed) {
+                    if (array_intersect($removed, array_keys(ProductModel::soldVariantIds()))) {
+                        throw new DomainException('Cần giữ SKU đã có trong hóa đơn.');
+                    }
+                    if (ProductModel::hasRetailReferences($removed)) {
+                        throw new DomainException('Cần giữ SKU đã lập phiếu nhập, có serial hoặc đã gắn với Flash Sale.');
+                    }
+                }
+                $checkCompIds = $basic['product_type'] === 'component' ? $removed : array_keys($oldVariants);
+                if ($checkCompIds && ProductModel::hasPrebuiltReferences($checkCompIds)) {
+                    throw new DomainException('Linh kiện đang dùng trong cấu hình PC. Hãy thay linh kiện trong cấu hình trước.');
+                }
+
+                $oldImageRows = $id !== null
+                    ? array_column(Database::fetchAll('SELECT * FROM product_images WHERE product_id = ?', [$id]), null, 'id')
+                    : [];
+                $oldPhotos = array_column($oldImageRows, 'image_url');
+                $uploads = $photos->upload($files);
+
+                // Persist product row
+                if ($id === null) {
+                    Database::execute(
+                        'INSERT INTO products (category_id, brand_id, product_type, name, slug, short_description, description, warranty_months, has_serial, created_by, is_featured, is_active)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        [
+                            $basic['category_id'], $basic['brand_id'], $basic['product_type'], $basic['name'],
+                            $basic['slug'], $basic['short_description'], $basic['description'],
+                            $basic['warranty_months'], $basic['has_serial'], $basic['created_by'],
+                            $basic['is_featured'], $basic['is_active'],
+                        ]
+                    );
+                    $id = Database::lastInsertId();
+                } else {
+                    $updated = Database::execute(
+                        'UPDATE products SET category_id = ?, brand_id = ?, product_type = ?, name = ?, slug = ?, short_description = ?, description = ?, warranty_months = ?, has_serial = ?, is_featured = ?, is_active = ?, revision = revision + 1, updated_at = NOW()
+                         WHERE id = ? AND revision = ?',
+                        [
+                            $basic['category_id'], $basic['brand_id'], $basic['product_type'], $basic['name'],
+                            $basic['slug'], $basic['short_description'], $basic['description'],
+                            $basic['warranty_months'], $basic['has_serial'], $basic['is_featured'],
+                            $basic['is_active'], $id, $old['revision'],
+                        ]
+                    );
+                    if ($updated !== 1) {
+                        throw new DomainException('Sản phẩm đã thay đổi. Hãy tải lại trang trước khi tiếp tục.');
+                    }
+                }
+                $basic['id'] = $id;
+
+                // Clear dependent rows for removed variants first (respects composite FKs without purging retained EAV)
+                Database::execute('DELETE FROM product_images WHERE product_id = ?', [$id]);
+                if ($oldVariants) {
+                    $inOld = implode(',', array_fill(0, count($oldVariants), '?'));
+                    Database::execute("DELETE FROM pc_prebuilt_items WHERE prebuilt_variant_id IN ({$inOld})", array_keys($oldVariants));
+                }
+                if ($removed) {
+                    $inRem = implode(',', array_fill(0, count($removed), '?'));
+                    Database::execute("DELETE FROM product_attributes WHERE product_id = ? AND variant_id IN ({$inRem})", array_merge([$id], $removed));
+                    Database::execute("DELETE FROM pc_build_items WHERE variant_id IN ({$inRem})", $removed);
+                    Database::execute("DELETE FROM product_variants WHERE id IN ({$inRem})", $removed);
+                }
+
+                // Resolve image list and cover URL first
+                $images = self::prepareImages($editor, $uploads, $oldImageRows, $id);
+                $coverUrl = '';
+                foreach ($images as $img) {
+                    if ($img['is_thumbnail']) $coverUrl = $img['image_url'];
+                }
+                $availableUrls = array_column($images, 'image_url');
+
+                // Upsert variants
+                $savedVariants = [];
+                foreach ($variantsInput as $key => $v) {
+                    $imgUrl = ($v['is_default'] || !in_array($v['image_url'], $availableUrls, true)) ? $coverUrl : $v['image_url'];
+                    if ($v['existing_id']) {
+                        Database::execute(
+                            'UPDATE product_variants SET sku = ?, variant_name = ?, price = ?, sale_price = ?, image_url = ?, is_default = ?, updated_at = NOW() WHERE id = ?',
+                            [$v['sku'], $v['variant_name'], $v['price'], $v['sale_price'], $imgUrl, $v['is_default'], $v['existing_id']]
+                        );
+                        $vid = $v['existing_id'];
+                    } else {
+                        Database::execute(
+                            'INSERT INTO product_variants (product_id, sku, variant_name, price, sale_price, cost_price, stock_quantity, image_url, is_default, is_active)
+                             VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, 1)',
+                            [$id, $v['sku'], $v['variant_name'], $v['price'], $v['sale_price'], $imgUrl, $v['is_default']]
+                        );
+                        $vid = Database::lastInsertId();
+                    }
+                    $savedVariants[$key] = $v + ['id' => $vid, 'image_url' => $imgUrl];
+                }
+
+                $validVariantIds = array_column($savedVariants, 'id');
+                foreach ($images as $img) {
+                    $vid = in_array($img['variant_id'], $validVariantIds, true) ? $img['variant_id'] : null;
+                    Database::execute(
+                        'INSERT INTO product_images (product_id, variant_id, image_url, is_thumbnail, sort_order) VALUES (?, ?, ?, ?, ?)',
+                        [$id, $vid, $img['image_url'], $img['is_thumbnail'], $img['sort_order']]
+                    );
+                }
+
+                self::syncAttributes($id, $preparedAttrsByScope, $savedVariants);
+
+                foreach (self::prepareBom($editor['variants'], $savedVariants, $basic) as $bom) {
+                    Database::execute(
+                        'INSERT INTO pc_prebuilt_items (prebuilt_variant_id, component_variant_id, slot_type, quantity, sort_order) VALUES (?, ?, ?, ?, ?)',
+                        [$bom['prebuilt_variant_id'], $bom['component_variant_id'], $bom['slot_type'], $bom['quantity'], $bom['sort_order']]
+                    );
+                }
             });
         } catch (\Throwable $error) {
             $photos->rollback();
@@ -66,37 +194,12 @@ final class ProductService
         ProductPhotos::discardUnused($oldPhotos);
     }
 
-    private static function replace(array &$rows, string $field, array $ids, array $replacement): void
-    {
-        $remaining = array_filter($rows, static fn ($r) => !in_array($r[$field], $ids, true));
-        $rows = array_merge(array_values($remaining), array_values($replacement));
-    }
-
-    private static function owned(array $rows, int $id): array
-    {
-        return array_column(array_filter($rows, static fn ($r) => $r['product_id'] === $id), null, 'id');
-    }
-
-    private static function current(array $tables, int $id, int $revision): array
-    {
-        $p = array_column($tables['products'], null, 'id')[$id] ?? null;
-        if (!$p || ($p['revision'] ?? 0) !== $revision) throw new DomainException('Sản phẩm đã thay đổi. Hãy tải lại trang trước khi tiếp tục.');
-        return $p;
-    }
-
-    private static function checkComponentsInUse(array $tables, array $removed): void
-    {
-        if (array_intersect($removed, array_column($tables['pc_prebuilt_items'], 'component_variant_id'))) {
-            throw new DomainException('Linh kiện đang dùng trong cấu hình PC. Hãy thay linh kiện trong cấu hình trước.');
-        }
-    }
-
     private static function string(mixed $value): string
     {
         return is_string($value) ? trim($value) : '';
     }
 
-    private static function basic(array $f, array $old, int $id, int $actor, array $tables): array
+    private static function basic(array $f, array $old, ?int $id, int $actor): array
     {
         $name = self::string($f['name'] ?? '');
         $slug = self::string($f['slug'] ?? '');
@@ -104,96 +207,252 @@ final class ProductService
         $category = filter_var($f['category_id'] ?? null, FILTER_VALIDATE_INT);
         $brand = filter_var($f['brand_id'] ?? null, FILTER_VALIDATE_INT);
         $months = filter_var($f['warranty_months'] ?? null, FILTER_VALIDATE_INT);
-        $categories = MockData::rows('categories');
-        if (!$name || mb_strlen($name) > 255 || strlen($slug) > 280 || !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug))
+        $categories = CategoryModel::all();
+        if (!$name || mb_strlen($name) > 255 || strlen($slug) > 280 || !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug)) {
             throw new DomainException('Kiểm tra tên và đường dẫn sản phẩm.');
-        foreach ($tables['products'] as $p) {
-            if ($p['id'] !== $id && $p['slug'] === $slug) throw new DomainException('Đường dẫn đã thuộc về sản phẩm khác.');
         }
-        if (!isset(ProductEditor::TYPES[$type]) || !in_array($brand, array_column(MockData::rows('brands'), 'id'), true)
+        if (ProductModel::slugExists($slug, $id)) {
+            throw new DomainException('Đường dẫn đã thuộc về sản phẩm khác.');
+        }
+        if (!isset(ProductEditor::TYPES[$type]) || !in_array($brand, array_column(CategoryModel::brands(), 'id'), true)
             || !in_array($category, array_column($categories, 'id'), true) || in_array($category, array_column($categories, 'parent_id'), true)
-            || $months === false || $months < 0 || $months > 65535) throw new DomainException('Kiểm tra phân loại, thương hiệu và tháng bảo hành.');
-        return ['id' => $id, 'name' => $name, 'slug' => $slug, 'category_id' => $category, 'brand_id' => $brand, 'product_type' => $type,
+            || $months === false || $months < 0 || $months > 65535) {
+            throw new DomainException('Kiểm tra phân loại, thương hiệu và tháng bảo hành.');
+        }
+        return [
+            'name' => $name, 'slug' => $slug, 'category_id' => $category, 'brand_id' => $brand, 'product_type' => $type,
             'description' => self::string($f['description'] ?? ''), 'short_description' => self::string($f['short_description'] ?? ''),
-            'warranty_months' => $type === 'prebuilt_pc' ? 0 : $months, 'has_serial' => (int)($type !== 'prebuilt_pc' && isset($f['has_serial'])),
-            'is_featured' => (int)isset($f['is_featured']), 'is_active' => (int)isset($f['is_active']),
-            'created_by' => $old['created_by'] ?? $actor, 'revision' => ($old['revision'] ?? 0) + 1];
+            'warranty_months' => $type === 'prebuilt_pc' ? 0 : $months,
+            'has_serial' => (int) ($type !== 'prebuilt_pc' && isset($f['has_serial'])),
+            'is_featured' => (int) isset($f['is_featured']),
+            'is_active' => (int) isset($f['is_active']),
+            'created_by' => $old['created_by'] ?? $actor,
+        ];
     }
 
-    private static function variants(array $editor, array &$tables, int $id, array $old): array
+    private static function validateVariants(array $editor, ?int $productId, array $oldVariants): array
     {
         $rows = $editor['variants'] ?? null;
         if (!is_array($rows) || !$rows) throw new DomainException('Sản phẩm cần ít nhất một SKU.');
         $used = [];
-        foreach ($tables['product_variants'] as $v) {
-            if ($v['product_id'] !== $id) $used[mb_strtolower($v['sku'])] = true;
-        }
         $variants = [];
         foreach ($rows as $key => $v) {
-            if (!is_array($v) || !preg_match('/^([vn])([1-9]\d*)$/D', (string)$key, $match)) throw new DomainException('Dòng SKU không hợp lệ.');
-            $prior = $match[1] === 'v' ? ($old[(int)$match[2]] ?? null) : [];
+            if (!is_array($v) || !preg_match('/^([vn])([1-9]\d*)$/D', (string) $key, $match)) {
+                throw new DomainException('Dòng SKU không hợp lệ.');
+            }
+            $prior = $match[1] === 'v' ? ($oldVariants[(int) $match[2]] ?? null) : [];
             $sku = self::string($v['sku'] ?? '');
             $name = self::string($v['variant_name'] ?? '');
-            if ($prior === null || !$sku || mb_strlen($sku) > 80 || !$name || mb_strlen($name) > 150) throw new DomainException('Nhập mã và tên cho từng biến thể.');
-            if (isset($used[mb_strtolower($sku)])) throw new DomainException('Mã SKU bị trùng: ' . $sku);
-            $used[mb_strtolower($sku)] = true;
+            if ($prior === null || !$sku || mb_strlen($sku) > 80 || !$name || mb_strlen($name) > 150) {
+                throw new DomainException('Nhập mã và tên cho từng biến thể.');
+            }
+            $lower = mb_strtolower($sku);
+            if (isset($used[$lower]) || ProductModel::skuExistsElsewhere($sku, $productId)) {
+                throw new DomainException('Mã SKU bị trùng: ' . $sku);
+            }
+            $used[$lower] = true;
             $price = self::money($v['price'] ?? null);
             $sale = ($v['sale_price'] ?? '') === '' ? null : self::money($v['sale_price']);
-            if ($sale !== null && $sale > $price) throw new DomainException('Giá ưu đãi phải nhỏ hơn hoặc bằng giá niêm yết.');
-            $variants[$key] = ['id' => $prior['id'] ?? ++$tables['sequence']['product_variants'], 'product_id' => $id,
+            if ($sale !== null && $sale > $price) {
+                throw new DomainException('Giá ưu đãi phải nhỏ hơn hoặc bằng giá niêm yết.');
+            }
+            $variants[$key] = [
+                'existing_id' => $prior['id'] ?? null,
                 'sku' => $sku, 'variant_name' => $name, 'price' => $price, 'sale_price' => $sale,
-                'cost_price' => $prior['cost_price'] ?? 0, 'stock_quantity' => $prior['stock_quantity'] ?? 0,
-                'is_active' => $prior['is_active'] ?? 1, 'is_default' => (int)($key === ($editor['default'] ?? '')),
-                'image_url' => $prior['image_url'] ?? null];
+                'is_default' => (int) ($key === ($editor['default'] ?? '')),
+                'image_url' => $prior['image_url'] ?? null,
+            ];
         }
-        if (array_sum(array_column($variants, 'is_default')) !== 1) throw new DomainException('Chọn một SKU mặc định.');
+        if (array_sum(array_column($variants, 'is_default')) !== 1) {
+            throw new DomainException('Chọn một SKU mặc định.');
+        }
         return $variants;
     }
 
     private static function money(mixed $value): int|float
     {
-        if (!is_scalar($value) || !preg_match('/^\d{1,13}(?:\.\d{1,2})?$/D', (string)$value)) throw new DomainException('Giá sản phẩm không hợp lệ.');
+        if (!is_scalar($value) || !preg_match('/^\d{1,13}(?:\.\d{1,2})?$/D', (string) $value)) {
+            throw new DomainException('Giá sản phẩm không hợp lệ.');
+        }
         return $value + 0;
     }
 
-    private static function attributes(array $specs, array $variants, array $product, array &$tables): array
+    private static function prepareAttributes(array $specs, array $variants, array $product, ?array $old, array $oldAttrRows): array
     {
-        $allowed = ProductEditor::ATTRIBUTES[$product['category_id']] ?? [];
-        $definitions = array_column(MockData::rows('attributes'), null, 'id');
-        $result = [];
-        foreach (['common' => ['id' => null]] + $variants as $scope => $v) {
-            foreach ($allowed as $attrId) {
-                $def = $definitions[$attrId];
-                $values = $specs[$scope][$attrId] ?? [];
-                if (!is_array($values)) throw new DomainException('Thông số sản phẩm không hợp lệ.');
-                if (!$values && $scope !== 'common' && empty($specs['common'][$attrId]))
-                    throw new DomainException('Thiếu thông số ' . $def['name'] . ' cho SKU ' . $v['sku'] . '.');
-                $normalized = [];
-                foreach ($values as $value) {
-                    $value = self::string($value);
-                    if ($value === '' || mb_strlen($value) > 191) throw new DomainException('Kiểm tra giá trị ' . $def['name'] . '.');
-                    $number = null;
-                    if ($def['data_type'] === 'number') {
-                        if (!preg_match('/^-?\d{1,10}(?:\.\d{1,2})?$/D', $value)) throw new DomainException('Nhập số hợp lệ cho ' . $def['name'] . '.');
-                        $number = $value + 0;
-                        $value = (string)$number;
-                    }
-                    $normalized[$value] = ['product_id' => $product['id'], 'variant_id' => $v['id'], 'attribute_id' => $attrId,
-                        'value_text' => $value, 'value_number' => $number, 'variant_scope' => $v['id'] ?? 0];
-                }
-                if (!$def['is_multi_value'] && count($normalized) > 1) throw new DomainException($def['name'] . ' chỉ nhận một giá trị.');
-                foreach ($normalized as $row) $result[] = ['id' => ++$tables['sequence']['product_attributes']] + $row;
+        $policy = CategoryModel::categoryAttributes($product['category_id']);
+        $definitions = array_column(CategoryModel::attributes(), null, 'id');
+        $categoryChanged = $old !== null && (int) $old['category_id'] !== (int) $product['category_id'];
+
+        $existingByScope = ['common' => []];
+        $existingToScope = [];
+        foreach ($variants as $key => $v) {
+            if (!empty($v['existing_id'])) {
+                $existingToScope[(int) $v['existing_id']] = $key;
             }
         }
-        return $result;
+        foreach ($oldAttrRows as $row) {
+            $vid = $row['variant_id'] === null ? null : (int) $row['variant_id'];
+            $scope = $vid === null ? 'common' : ($existingToScope[$vid] ?? null);
+            if ($scope === null) {
+                continue; // Removed SKU: dropped cleanly before deleting product_variants
+            }
+            $existingByScope[$scope][(int) $row['attribute_id']][] = $row;
+        }
+
+        $scopes = ['common' => ['sku' => '']] + $variants;
+        $byScope = [];
+        $commonPresent = [];
+
+        foreach ($scopes as $scope => $v) {
+            $submittedRaw = $specs[$scope] ?? [];
+            if (!is_array($submittedRaw)) {
+                throw new DomainException('Thông số sản phẩm không hợp lệ.');
+            }
+            $submitted = [];
+            foreach ($submittedRaw as $rawId => $vals) {
+                $aid = filter_var($rawId, FILTER_VALIDATE_INT);
+                if ($aid === false || !isset($definitions[$aid])) {
+                    throw new DomainException('Thông số sản phẩm không hợp lệ.');
+                }
+                if (!is_array($vals)) {
+                    throw new DomainException('Thông số sản phẩm không hợp lệ.');
+                }
+                $submitted[$aid] = $vals;
+            }
+
+            $existingScope = $existingByScope[$scope] ?? [];
+            $candidateIds = array_values(array_unique(array_merge(
+                array_keys($policy),
+                array_keys($submitted),
+                array_keys($existingScope)
+            )));
+
+            $byScope[$scope] = [];
+            foreach ($candidateIds as $attrId) {
+                $def = $definitions[$attrId] ?? null;
+                if (!$def) {
+                    continue;
+                }
+                $isDeclared = isset($policy[$attrId]);
+                $isRequired = $isDeclared && !empty($policy[$attrId]['is_required']);
+                $wasSubmitted = array_key_exists($attrId, $submitted);
+                $priorRows = $existingScope[$attrId] ?? [];
+
+                $normalized = [];
+                if ($wasSubmitted) {
+                    $normalized = self::normalizeAttributeValues($submitted[$attrId], $def, $attrId);
+                } elseif (!$isDeclared && $priorRows) {
+                    $preserve = !$categoryChanged || !empty($def['is_compatibility_key']);
+                    if ($preserve) {
+                        foreach ($priorRows as $pr) {
+                            $vt = (string) $pr['value_text'];
+                            $vn = $pr['value_number'] === null ? null : ((float) $pr['value_number']);
+                            $normalized[$vt] = ['attribute_id' => $attrId, 'value_text' => $vt, 'value_number' => $vn];
+                        }
+                    }
+                }
+
+                if ($scope === 'common') {
+                    $commonPresent[$attrId] = !empty($normalized);
+                } elseif ($isRequired && !$normalized && empty($commonPresent[$attrId])) {
+                    throw new DomainException('Thiếu thông số ' . $def['name'] . ' cho SKU ' . $v['sku'] . '.');
+                }
+
+                if ($normalized) {
+                    array_push($byScope[$scope], ...array_values($normalized));
+                }
+            }
+        }
+        return $byScope;
     }
 
-    private static function bom(array $input, array $variants, array $product, array &$tables): array
+    private static function normalizeAttributeValues(array $values, array $def, int $attrId): array
+    {
+        $normalized = [];
+        foreach ($values as $value) {
+            $value = self::string($value);
+            if ($value === '') {
+                continue;
+            }
+            if (mb_strlen($value) > 191) {
+                throw new DomainException('Kiểm tra giá trị ' . $def['name'] . '.');
+            }
+            $number = null;
+            if ($def['data_type'] === 'number') {
+                if (!preg_match('/^-?\d{1,10}(?:\.\d{1,2})?$/D', $value)) {
+                    throw new DomainException('Nhập số hợp lệ cho ' . $def['name'] . '.');
+                }
+                $number = $value + 0;
+                $value = (string) $number;
+            }
+            $normalized[$value] = ['attribute_id' => $attrId, 'value_text' => $value, 'value_number' => $number];
+        }
+        if (!$def['is_multi_value'] && count($normalized) > 1) {
+            throw new DomainException($def['name'] . ' chỉ nhận một giá trị.');
+        }
+        return $normalized;
+    }
+
+    private static function syncAttributes(int $productId, array $preparedByScope, array $savedVariants): void
+    {
+        $desired = [];
+        foreach ($preparedByScope as $scope => $attrs) {
+            $vid = $scope === 'common' ? null : (int) $savedVariants[$scope]['id'];
+            foreach ($attrs as $attr) {
+                $tuple = ($vid ?? 0) . ':' . $attr['attribute_id'] . ':' . $attr['value_text'];
+                $desired[$tuple] = $attr + ['variant_id' => $vid];
+            }
+        }
+
+        $current = [];
+        $rows = Database::fetchAll(
+            'SELECT id, variant_id, attribute_id, value_text, value_number FROM product_attributes WHERE product_id = ?',
+            [$productId]
+        );
+        foreach ($rows as $row) {
+            $vid = $row['variant_id'] === null ? 0 : (int) $row['variant_id'];
+            $tuple = $vid . ':' . (int) $row['attribute_id'] . ':' . (string) $row['value_text'];
+            $current[$tuple] = $row;
+        }
+
+        $deleteIds = [];
+        foreach ($current as $tuple => $row) {
+            if (!isset($desired[$tuple])) {
+                $deleteIds[] = (int) $row['id'];
+            }
+        }
+        if ($deleteIds) {
+            $in = implode(',', array_fill(0, count($deleteIds), '?'));
+            Database::execute("DELETE FROM product_attributes WHERE id IN ({$in})", $deleteIds);
+        }
+
+        foreach ($desired as $tuple => $attr) {
+            if (isset($current[$tuple])) {
+                $oldNum = $current[$tuple]['value_number'] === null ? null : (float) $current[$tuple]['value_number'];
+                $newNum = $attr['value_number'] === null ? null : (float) $attr['value_number'];
+                if ($oldNum !== $newNum) {
+                    Database::execute('UPDATE product_attributes SET value_number = ? WHERE id = ?', [$attr['value_number'], (int) $current[$tuple]['id']]);
+                }
+                continue;
+            }
+            Database::execute(
+                'INSERT INTO product_attributes (product_id, variant_id, attribute_id, value_text, value_number) VALUES (?, ?, ?, ?, ?)',
+                [$productId, $attr['variant_id'], $attr['attribute_id'], $attr['value_text'], $attr['value_number']]
+            );
+        }
+    }
+
+    private static function prepareBom(array $input, array $variants, array $product): array
     {
         if ($product['product_type'] !== 'prebuilt_pc') return [];
-        $products = array_column($tables['products'], null, 'id');
-        $parts = array_column($tables['product_variants'], null, 'id');
-        $slots = array_column(MockData::rows('categories'), 'component_slot', 'id');
+        $rows = Database::fetchAll(
+            'SELECT pv.id, pv.product_id, p.product_type, p.category_id, c.component_slot
+             FROM product_variants pv
+             JOIN products p ON p.id = pv.product_id
+             JOIN categories c ON c.id = p.category_id
+             WHERE p.deleted_at IS NULL'
+        );
+        $parts = array_column($rows, null, 'id');
         $items = [];
         foreach ($variants as $key => $v) {
             $lines = $input[$key]['components'] ?? [];
@@ -201,43 +460,46 @@ final class ProductService
             $used = [];
             foreach ($lines as $line) {
                 $partId = filter_var($line['component_variant_id'] ?? null, FILTER_VALIDATE_INT);
-                $part = $parts[$partId] ?? [];
-                $parent = $products[$part['product_id'] ?? 0] ?? null;
+                $part = $parts[$partId] ?? null;
                 $qty = filter_var($line['quantity'] ?? null, FILTER_VALIDATE_INT);
-                if (!$parent || $parent['id'] === $product['id'] || $parent['product_type'] !== 'component' || isset($used[$partId])
-                    || !$qty || $qty < 1 || $qty > 2147483647) throw new DomainException('Kiểm tra SKU linh kiện, số lượng và các dòng trùng trong BOM.');
+                if (!$part || (int) $part['product_id'] === $product['id'] || $part['product_type'] !== 'component'
+                    || isset($used[$partId]) || !$qty || $qty < 1 || $qty > 2147483647) {
+                    throw new DomainException('Kiểm tra SKU linh kiện, số lượng và các dòng trùng trong BOM.');
+                }
                 $used[$partId] = true;
-                $slot = $slots[$parent['category_id']] ?? 'other';
-                $items[] = ['id' => ++$tables['sequence']['pc_prebuilt_items'], 'prebuilt_variant_id' => $v['id'],
-                    'component_variant_id' => $partId, 'slot_type' => isset(PcBuilds::SLOTS[$slot]) ? $slot : 'other',
-                    'quantity' => $qty, 'sort_order' => count($used)];
+                $slot = $part['component_slot'] ?? 'other';
+                $items[] = [
+                    'prebuilt_variant_id' => $v['id'], 'component_variant_id' => $partId,
+                    'slot_type' => isset(PcBuilds::SLOTS[$slot]) ? $slot : 'other',
+                    'quantity' => $qty, 'sort_order' => count($used),
+                ];
             }
         }
         return $items;
     }
 
-    private static function images(array $editor, array $uploads, array &$variants, array &$tables, int $id): array
+    private static function prepareImages(array $editor, array $uploads, array $oldImages, int $productId): array
     {
-        $old = self::owned($tables['product_images'], $id);
         $keys = $editor['images'] ?? [];
         $cover = $editor['thumbnail'] ?? '';
-        if (!is_array($keys) || !is_string($cover) || !in_array($cover, $keys, true)) throw new DomainException('Chọn ít nhất một ảnh và đánh dấu ảnh đại diện.');
+        if (!is_array($keys) || !is_string($cover) || !in_array($cover, $keys, true)) {
+            throw new DomainException('Chọn ít nhất một ảnh và đánh dấu ảnh đại diện.');
+        }
         $images = [];
         foreach ($keys as $key) {
             if (!is_string($key) || isset($images[$key])) throw new DomainException('Danh sách ảnh không hợp lệ.');
-            $row = preg_match('/^i(\d+)$/D', $key, $m) ? ($old[(int)$m[1]] ?? null) : null;
+            $row = preg_match('/^i(\d+)$/D', $key, $m) ? ($oldImages[(int) $m[1]] ?? null) : null;
             if (!$row && !isset($uploads[$key])) throw new DomainException('Ảnh được chọn không thuộc sản phẩm hoặc chưa tải lên.');
-            $row ??= ['id' => ++$tables['sequence']['product_images'], 'image_url' => $uploads[$key], 'variant_id' => null, 'product_id' => $id];
-            if (!in_array($row['variant_id'], array_column($variants, 'id'), true)) $row['variant_id'] = null;
-            $row['sort_order'] = count($images) + 1;
-            $row['is_thumbnail'] = (int)($key === $cover);
-            $images[$key] = $row;
+            $images[$key] = [
+                'product_id' => $productId,
+                'image_url' => $row ? $row['image_url'] : $uploads[$key],
+                'variant_id' => $row ? ($row['variant_id'] === null ? null : (int) $row['variant_id']) : null,
+                'sort_order' => count($images) + 1,
+                'is_thumbnail' => (int) ($key === $cover),
+            ];
         }
-        if (array_diff_key($uploads, $images)) throw new DomainException('Ảnh tải lên không khớp danh sách đã chọn.');
-        $coverUrl = $images[$cover]['image_url'];
-        $available = array_column($images, 'image_url');
-        foreach ($variants as &$v) {
-            if ($v['is_default'] || !in_array($v['image_url'], $available, true)) $v['image_url'] = $coverUrl;
+        if (array_diff_key($uploads, $images)) {
+            throw new DomainException('Ảnh tải lên không khớp danh sách đã chọn.');
         }
         return $images;
     }

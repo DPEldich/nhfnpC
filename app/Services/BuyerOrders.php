@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Data\DemoStore;
-use App\Data\MockData;
+use App\Core\Database;
+use App\Models\{CartModel, OrderModel, UserModel};
 use DomainException;
 
 final class BuyerOrders
@@ -14,14 +14,14 @@ final class BuyerOrders
 
     public static function addresses(int $userId): array
     {
-        return array_values(array_filter(MockData::rows('user_addresses'), static fn ($a) => $a['user_id'] === $userId));
+        return UserModel::addressesForUser($userId);
     }
 
-    private static function recipient(array $buyer, array $data): array
+    private static function recipientLocked(int $buyerId, array $data): array
     {
         if (($data['address_id'] ?? '') !== 'new') {
-            foreach (self::addresses($buyer['id']) as $address) {
-                if ((string) $address['id'] === ($data['address_id'] ?? null)) return $address;
+            foreach (UserModel::addressesForUser($buyerId, true) as $address) {
+                if ((string) $address['id'] === (string) ($data['address_id'] ?? '')) return $address;
             }
             throw new DomainException('Chọn một địa chỉ trong sổ của bạn hoặc nhập địa chỉ mới.');
         }
@@ -34,79 +34,120 @@ final class BuyerOrders
             }
             $address[$key] = trim($value);
         }
-        if (!preg_match('/^0[0-9]{9}$/D', $address['receiver_phone'])) throw new DomainException('Số điện thoại nhận hàng không hợp lệ.');
+        if (!preg_match('/^0[0-9]{9}$/D', $address['receiver_phone'])) {
+            throw new DomainException('Số điện thoại nhận hàng không hợp lệ.');
+        }
         return $address;
     }
 
+    /**
+     * Atomic online checkout under READ COMMITTED.
+     * Lock order: users (owner) -> carts -> user_addresses -> orders.
+     * Durable idempotency via UNIQUE(customer_id, checkout_token) & UNIQUE(customer_id, cart_version_snapshot).
+     * Order insert, optional address save, and cart clear/version bump occur in one transaction (no post-commit cart writes).
+     */
     public static function place(array $buyer, ShoppingCart $cart, array $data): string
     {
         $token = $data['order_token'] ?? '';
-        if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D', $token)) throw new DomainException('Phiếu đặt hàng không hợp lệ.');
-        $order = DemoStore::update('orders', static function (array &$orders) use ($buyer, $cart, $data, $token) {
-            foreach ($orders as $saved) {
-                if ($saved['customer_id'] === $buyer['id'] && $saved['token'] === $token) return $saved;
+        if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D', $token)) {
+            throw new DomainException('Phiếu đặt hàng không hợp lệ.');
+        }
+        $payment = $data['payment_method'] ?? '';
+        if (!is_string($payment) || !isset(self::PAYMENTS[$payment])) {
+            throw new DomainException('Chọn phương thức thanh toán.');
+        }
+
+        $buyerId = (int) $buyer['id'];
+        $clearedVersion = null;
+        $code = Database::transaction(static function () use ($buyerId, $cart, $data, $token, $payment, &$clearedVersion): string {
+            // 1. Stable owner lock serializes concurrent checkout, cart mutations, and address writes.
+            if (!UserModel::lockOwner($buyerId)) {
+                throw new DomainException('Tài khoản không còn quyền truy cập.');
             }
-            $quote = $cart->checkoutQuote($token);
-            $recipient = self::recipient($buyer, $data);
-            $payment = $data['payment_method'] ?? '';
-            if (!is_string($payment) || !isset(self::PAYMENTS[$payment])) throw new DomainException('Chọn phương thức thanh toán.');
+
+            // 2. Durable cross-session idempotency replay for identical valid token & buyer.
+            $existing = OrderModel::findByCustomerAndToken($buyerId, $token);
+            if ($existing) {
+                return $existing['order_code'];
+            }
+
+            // 3. Lock cart row and verify quote/stock/flash-sale against locked DB state.
+            $cartRow = CartModel::findByUser($buyerId, true);
+            if (!$cartRow) {
+                throw new DomainException('Giỏ hàng hoặc giá đã thay đổi. Vui lòng kiểm tra lại trước khi đặt.');
+            }
+            $lockedItems = CartModel::itemsByCartId($cartRow['id']);
+            $quote = $cart->checkoutQuoteLocked($cartRow, $lockedItems, $token);
+
+            // 4. Lock & validate address under the same owner lock.
+            $recipient = self::recipientLocked($buyerId, $data);
             $address = implode(', ', [$recipient['street_address'], $recipient['ward'], $recipient['district'], $recipient['province']]);
-            if (mb_strlen($address) > 255) throw new DomainException('Địa chỉ giao hàng dài quá 255 ký tự.');
+            if (mb_strlen($address) > 255) {
+                throw new DomainException('Địa chỉ giao hàng dài quá 255 ký tự.');
+            }
+
+            // 5. Persist order with durable provenance (checkout_token + cart_version_snapshot).
             $code = 'ORD-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(6)));
-            $order = [
-                'order_code' => $code, 'customer_id' => $buyer['id'], 'customer_name' => $recipient['receiver_name'],
-                'customer_phone' => $recipient['receiver_phone'], 'shipping_address' => $address, 'province' => $recipient['province'], 'district' => $recipient['district'], 'order_channel' => 'online',
-                'payment_method' => $payment, 'payment_status' => 'unpaid', 'order_status' => 'pending',
-                'created_at' => date('Y-m-d H:i:s'), 'promotion_id' => $quote['promotion']['id'] ?? null,
-                'promotion_label' => $quote['promotion']['name'] ?? '', 'token' => $token, 'items' => $quote['items'],
-                'subtotal' => $quote['subtotal'], 'discount_amount' => $quote['discount_amount'],
-                'shipping_fee' => $quote['shipping_fee'], 'total_amount' => $quote['total_amount'],
-            ];
-            $orders[] = $order;
-            return $order;
-        });
-        if (hash_equals($cart->quote()['token'], $token)) $cart->clear();
-        return $order['order_code'];
+            OrderModel::createOrder([
+                'order_code' => $code,
+                'order_channel' => 'online',
+                'customer_id' => $buyerId,
+                'staff_id' => null,
+                'promotion_id' => $quote['promotion']['id'] ?? null,
+                'subtotal' => $quote['subtotal'],
+                'discount_amount' => $quote['discount_amount'],
+                'shipping_fee' => $quote['shipping_fee'],
+                'total_amount' => $quote['total_amount'],
+                'payment_method' => $payment,
+                'payment_status' => 'unpaid',
+                'order_status' => 'pending',
+                'customer_name' => $recipient['receiver_name'],
+                'customer_phone' => $recipient['receiver_phone'],
+                'shipping_address' => $address,
+                'pos_claim_token_hash' => null,
+                'checkout_token' => $token,
+                'cart_version_snapshot' => $cartRow['version'],
+                'note' => null,
+                'paid_at' => null,
+                'completed_at' => null,
+            ], $quote['items']);
+
+            // 6. Optional address save atomically inside the same transaction.
+            if (($data['address_id'] ?? '') === 'new' && !empty($data['save_address'])) {
+                AccountProfile::saveAddress($buyerId, $recipient + ['is_default' => '0']);
+            }
+
+            // 7. Atomically clear cart items, reset coupon, and bump carts.version.
+            $clearedVersion = CartModel::clearLockedCart($cartRow['id']);
+            return $code;
+        }, 'READ COMMITTED');
+
+        if ($clearedVersion !== null) {
+            $cart->syncEmptyInMemory($clearedVersion);
+        }
+        return $code;
     }
 
     public static function all(): array
     {
-        $all = MockData::rows('orders');
-        usort($all, static fn ($a, $b) => strcmp($b['created_at'], $a['created_at']));
-        return $all;
+        return OrderModel::all();
     }
 
     public static function history(int $userId): array
     {
-        return array_values(array_filter(self::all(), static fn ($order) => $order['customer_id'] === $userId));
+        return OrderModel::byCustomer($userId);
     }
 
     public static function invoice(int $userId, string $code): ?array
     {
-        foreach (self::history($userId) as $order) {
-            if ($order['order_code'] !== $code) continue;
-            return self::details($order);
-        }
-        return null;
+        $order = OrderModel::findByCode($code);
+        if (!$order || $order['customer_id'] !== $userId) return null;
+        return self::details($order);
     }
 
     public static function details(array $order): array
     {
         if (isset($order['items'])) return $order;
-        $serials = MockData::rows('product_serials');
-        $order['items'] = [];
-        foreach (MockData::rows('order_items') as $line) {
-            if ($line['order_id'] !== $order['id']) continue;
-            $line['serials'] = array_filter($serials, static fn ($s) => $s['order_item_id'] === $line['id']);
-            $line['components'] = [];
-            foreach (MockData::rows('order_item_components') as $component) {
-                if ($component['order_item_id'] !== $line['id']) continue;
-                $component['serials'] = array_values(array_filter($serials, static fn ($s) => $s['order_item_component_id'] === $component['id']));
-                $component['warranty_end_date'] = $component['serials'][0]['warranty_end_date'] ?? null;
-                $line['components'][] = $component;
-            }
-            $order['items'][] = $line;
-        }
-        return $order;
+        return OrderModel::attachDetails($order);
     }
 }

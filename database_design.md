@@ -3,7 +3,7 @@
 Tài liệu thiết kế CSDL **phiên bản v3** cho đồ án cá nhân bằng **PHP thuần (PDO) + MySQL 8.0.16+ / MariaDB 10.4+ (XAMPP/Laragon)**, đã đồng bộ chặt giữa **ràng buộc ở tầng CSDL** và **quy tắc transaction ở tầng PHP**.
 
 > [!TIP]
-> File SQL tạo đủ **35 bảng + dữ liệu khởi tạo mẫu**: [pc_store_schema.sql](./pc_store_schema.sql) *(chỉ dùng để khởi tạo database trống; nếu import đè lên DB đã có bảng sẽ dừng với lỗi 1050 — muốn nâng cấp từ v2 mà giữ dữ liệu cũ cần viết script migration riêng)*.
+> File SQL tạo đủ **35 bảng + dữ liệu khởi tạo mẫu**: [pc_store_schema.sql](./pc_store_schema.sql) *(chỉ dùng để khởi tạo database trống; nếu nâng cấp database v3 đã có dữ liệu mà giữ nguyên toàn bộ bảng/dữ liệu seed, chạy script bổ sung idempotent [upgrade_pdo_audit_fix.sql](./upgrade_pdo_audit_fix.sql))*.
 >
 > **Cấu hình bắt buộc trên mỗi kết nối PDO:** Chạy `SET time_zone = '+07:00';` ngay sau `new PDO(...)` để mọi mốc `NOW()`, Flash Sale và báo cáo Thu Chi dùng đúng giờ Việt Nam.
 
@@ -210,6 +210,7 @@ erDiagram
 | **Thu Chi** | `event_key UNIQUE`, `UNIQUE(category, order_id)`, `UNIQUE(category, inventory_receipt_id)`, `ck_fin_direction`, `ck_fin_src`, FK `ON DELETE RESTRICT` | Ghi sổ và đổi `payment_status` trong **cùng transaction** sau khi xác nhận tiền thực thu/thực hoàn; bỏ qua ghi dòng thu cho đơn 0đ; phiếu nhập đã chốt không sửa số cũ mà lập chứng từ điều chỉnh |
 | **Bảo hành 3 bên** | `sale_receipt_item_id NOT NULL`, FK kép theo `variant_id` cho cả `sale_receipt_item_id`, `serial_id`, `replacement_serial_id`; `open_serial_id UNIQUE`; `replacement_serial_id UNIQUE`; `ck_warranty_replace` | Đặt `READ COMMITTED`, xác thực chủ đơn (hoặc `pos_claim_token_hash`), đơn `completed` + `paid`, còn hạn; hàng có serial bắt buộc `status = 'sold'` và đang gắn đúng dòng bán; hàng không serial khóa `inventory_receipt_items` rồi đếm số phiếu mở hiện hành; sửa xong cùng chiếc chuyển `warranty_processing -> sold`; đổi mới sao chép **cả `warranty_start_date` và `warranty_end_date`**; kiểm tra trạng thái cũ + quyền NCC và ghi `warranty_logs` |
 | **Build PC & EAV** | FK kép `(variant_id, product_id)`, `UNIQUE(product_id, attribute_id, variant_scope, value_text)`, `single_slot UNIQUE(build_id, single_slot)`, `ck_build_single_qty` | Khóa `product` khi cập nhật EAV để thuộc tính đơn (`is_multi_value = 0`) chỉ có 1 giá trị/phạm vi và thuộc tính số dùng `value_number` làm nguồn chuẩn; kiểm tra SKU đúng loại khe trong `categories.component_slot` |
+| **Giỏ hàng, Địa chỉ & Checkout Online** | `carts.version`, `carts.coupon_code`, `UNIQUE(customer_id, checkout_token)` và `UNIQUE(customer_id, cart_version_snapshot)` trên `orders`; `revision` tăng đơn điệu trên `users`, `products`, `pc_builds` | Khóa chủ sở hữu `users` (`FOR UPDATE`) **trước tiên** cho mọi thao tác địa chỉ (`add`/`edit`/`default`/`delete`), giỏ hàng (kể cả giỏ đầu tiên chưa có dòng `carts`) và đặt đơn Online; thứ tự khóa cố định: `users` $\rightarrow$ `carts` $\rightarrow$ `user_addresses` $\rightarrow$ `orders`; kiểm tra quote/tồn/quota trên trạng thái đã khóa, tạo đơn + lưu địa chỉ (nếu chọn) + xóa giỏ & tăng `carts.version` trong **cùng 1 transaction** |
 | **Đánh giá & Chat** | `UNIQUE(order_item_id)` trên `product_reviews`; `ck_chat_owner`, `open_customer_id UNIQUE` trên `chat_conversations` | Ghi review bằng `INSERT ... SELECT` xác thực chủ đơn + `completed` + `paid` + đúng `product_id`; xác thực quyền trên hội thoại chat và khóa `chat_conversations` trước khi ghi tin nhắn |
 
 ---
@@ -292,7 +293,11 @@ Khóa đơn (`SELECT order_status FROM orders WHERE id = ? FOR UPDATE`) và ki�
    *(Nếu trả về 0 dòng $\rightarrow$ `rollBack()` và dừng transaction).*
 2. Lập phiếu nhập đảo `inventory_receipts` (`receipt_type = 'import'`, `reason = 'customer_return'`, `order_id = ?`, `reversal_of_id = <export_receipt_id>`) dựa trên **snapshot `order_items` / `order_item_components` và phiếu xuất gốc** (tuyệt đối không đọc từ `pc_prebuilt_items` hiện tại).
 3. Serial trả về đưa vào `quarantine` để kiểm tra kỹ thuật và ghi vào `inventory_receipt_item_serials`; **chỉ cộng lại `stock_quantity` bán được** cho hàng đạt kiểm tra sau khi nhận hàng thật. Với hàng không serial đạt kiểm tra, gắn lại đúng `origin_item_id` của lô xuất gốc để chỉ cộng lại đúng số dư lô đó.
-4. Đơn đã giao rồi trả lại vẫn tính vào quota Flash Sale / Promotion; review liên quan chuyển sang `hidden` khi hoàn tiền toàn phần.
+4. Đơn đã giao rồi trả lại vẫn tính vào quota Flash Sale / Promotion; review liên quan chuyển sang `hidden` ngay trong cùng transaction trả hàng thành công (thao tác hoàn tiền tiếp theo giữ bước ẩn review ở dạng idempotent; trả hàng thất bại sẽ rollback toàn bộ và giữ nguyên review).
+
+#### Thứ tự khóa chuẩn (Lock Order) chống Deadlock
+* **Nhánh tài khoản / giỏ hàng / sổ địa chỉ / Checkout Online:** `users (id)` $\rightarrow$ `carts (user_id)` $\rightarrow$ `user_addresses (user_id, id ASC)` $\rightarrow$ `orders`.
+* **Nhánh vận hành kho / đơn hàng / POS / sản phẩm / khuyến mãi / bảo hành:** `orders (id)` $\rightarrow$ `products (id ASC)` $\rightarrow$ `product_variants (id ASC)` $\rightarrow$ `inventory_receipts (id ASC)` $\rightarrow$ `inventory_receipt_items (id ASC)` $\rightarrow$ `product_serials (id ASC)` $\rightarrow$ `promotions (id ASC)` $\rightarrow$ `flash_sale_items (id ASC)` (riêng tạo Flash Sale khóa `product_variants` theo `id ASC` trước khi kiểm tra trùng giờ; tạo ưu đãi tự động theo role khóa `roles (id)`).
 
 ---
 
@@ -378,7 +383,7 @@ WHERE oi.id = ?
   AND o.payment_status = 'paid'
   AND pv.product_id = ?;
 ```
-* **Chính sách nhất quán:** Mua bộ PC ráp sẵn $\rightarrow$ đánh giá bộ PC; đơn POS có gắn `customer_id` $\rightarrow$ đánh giá như Online; đơn POS vãng lai chỉ được đánh giá sau khi khách nhận đơn về tài khoản qua `pos_claim_token_hash` (nếu triển khai); khi hoàn tiền toàn phần $\rightarrow$ chuyển review tương ứng sang `hidden`.
+* **Chính sách nhất quán:** Mua bộ PC ráp sẵn $\rightarrow$ đánh giá bộ PC; đơn POS có gắn `customer_id` $\rightarrow$ đánh giá như Online; đơn POS vãng lai chỉ được đánh giá sau khi khách nhận đơn về tài khoản qua `pos_claim_token_hash` (nếu triển khai); khi trả hàng thành công $\rightarrow$ chuyển review tương ứng sang `hidden` ngay trong cùng transaction (hoàn tiền vẫn giữ bước ẩn review idempotent, và truy vấn hiển thị chỉ cho hiện review thuộc đơn `completed` + `paid` chưa trả hàng).
 
 ---
 

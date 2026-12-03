@@ -7,7 +7,6 @@ use App\Core\Csrf;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\View;
-use App\Data\ProductCatalog;
 use App\Services\BuyerAuth;
 use App\Services\BuyerOrders;
 use App\Services\ShoppingCart;
@@ -23,7 +22,7 @@ final class CheckoutController
         if (Request::method() === 'POST') {
             if (!Csrf::verify()) Response::error('Phiên đã hết hạn. Hãy tải lại trang.', 403);
             try {
-                $code = ProductCatalog::readConsistently(static fn () => BuyerOrders::place($buyer, new ShoppingCart($buyer), $_POST));
+                $code = BuyerOrders::place($buyer, $cart, $_POST);
                 Response::redirect('invoice.php?code=' . rawurlencode($code), 303);
             } catch (DomainException $e) {
                 http_response_code(422);

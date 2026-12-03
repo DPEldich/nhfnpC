@@ -8,7 +8,7 @@
   function sync() {
     const fresh = form.elements.address_id.value === 'new';
     fields.hidden = !fresh;
-    fields.querySelectorAll('input').forEach(i => { i.disabled = !fresh; i.required = fresh; });
+    fields.querySelectorAll('input').forEach(i => { i.disabled = !fresh; i.required = fresh && i.type !== 'checkbox'; });
     document.querySelector('#online-note').hidden = form.elements.payment_method.value === 'cod';
     const testing = Boolean(preview?.checked);
     document.querySelectorAll('[data-quote]').forEach(node => {

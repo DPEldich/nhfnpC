@@ -9,7 +9,7 @@
             <div><h3>Thanh toán</h3><?= e($payments[$order['payment_method']] ?? $order['payment_method']) ?><br>
                 <?= e(['paid' => 'Đã thanh toán','unpaid' => 'Chưa thanh toán','refunded' => 'Đã hoàn tiền'][$order['payment_status']]) ?></div></div>
         <div class="table-responsive"><table class="table order-table"><thead><tr><th>Sản phẩm</th><th>SL</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead><tbody>
-            <?php foreach ($order['items'] as $item): ?><tr><th><?= e($item['product_name_snapshot']) ?><small><?= e($item['sku_snapshot']) ?></small></th>
+            <?php foreach ($order['items'] as $item): ?><tr><th><?= e($item['product_name_snapshot']) ?><small><?= e($item['sku_snapshot']) ?></small><?php if ($order['order_channel']==='offline_pos' && !empty($item['serials'])): ?><small>Serial · <?= e(implode(', ',array_column($item['serials'],'serial_code'))) ?></small><?php endif; ?></th>
                 <td><?= e($item['quantity']) ?></td><td><?= e(format_vnd($item['unit_price'])) ?></td><td><?= e(format_vnd($item['line_total'])) ?></td></tr><?php endforeach; ?>
         </tbody></table></div>
         <?php foreach ($order['items'] as $item): if (!$item['components']) continue; ?>
@@ -19,6 +19,7 @@
                     <td><?= e(!empty($part['warranty_end_date']) ? date('d/m/Y', strtotime($part['warranty_end_date'])) : $part['warranty_months'] . ' tháng từ ngày bàn giao') ?></td></tr><?php endforeach; ?>
             </tbody></table></div>
         <?php endforeach; ?>
+        <?php if ($adminView && isset($_SESSION['pos_secrets'][$order['order_code']])): ?><p>Mã bí mật bảo hành POS <strong><?= e($_SESSION['pos_secrets'][$order['order_code']]) ?></strong></p><?php endif; ?>
         <dl class="order-totals invoice-total"><div><dt>Tạm tính</dt><dd><?= e(format_vnd($order['subtotal'])) ?></dd></div>
             <div><dt>Giảm giá</dt><dd>−<?= e(format_vnd($order['discount_amount'])) ?></dd></div>
             <div><dt>Phí giao hàng</dt><dd><?= e(format_vnd($order['shipping_fee'])) ?></dd></div>

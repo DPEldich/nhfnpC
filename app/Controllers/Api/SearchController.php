@@ -5,7 +5,7 @@ namespace App\Controllers\Api;
 
 use App\Core\Request;
 use App\Core\Response;
-use App\Data\MockData;
+use App\Models\ProductModel;
 
 final class SearchController
 {
@@ -15,17 +15,16 @@ final class SearchController
         if (!is_string($query) || mb_strlen($query) > 150) {
             Response::error('Từ khóa không hợp lệ.', 422);
         }
-        $query = trim($query);
         $items = [];
-        foreach (MockData::products() as $product) {
-            if ($product['is_active'] && $query !== '' && mb_stripos($product['name'], $query) !== false) {
-                $variant = $product['default_variant'];
-                $items[] = [
-                    'id' => $product['id'], 'url' => url('product.php?slug=' . $product['slug']), 'name' => $product['name'],
-                    'image_url' => asset($variant['image_url']),
-                    'price' => $variant['sale_price'] ?? $variant['price'],
-                ];
-            }
+        foreach (ProductModel::searchQuick($query, 20) as $row) {
+            $items[] = [
+                'id' => $row['id'],
+                'url' => url('product.php?slug=' . rawurlencode($row['slug'])),
+                'name' => $row['name'],
+                'image_url' => asset($row['image_url']),
+                'price' => $row['price'],
+                'is_flash_sale' => $row['is_flash_sale'],
+            ];
         }
         Response::ok(['items' => $items]);
     }

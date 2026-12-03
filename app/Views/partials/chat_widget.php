@@ -1,7 +1,7 @@
 <?php use App\Core\View; ?>
 <div class="chat-widget" data-endpoint="<?= e(url('api/chat.php')) ?>">
     <section class="chat-panel" id="chat-panel" aria-labelledby="chat-title" hidden>
-        <div class="chat-head"><div><h2 id="chat-title">Tư vấn nhfnpC</h2><small>Hội thoại mẫu</small></div>
+        <div class="chat-head"><div><h2 id="chat-title">Tư vấn nhfnpC</h2></div>
             <button class="icon-btn" data-chat-close aria-label="Đóng hội thoại"><?php View::partial('icon', ['name' => 'x-lg']); ?></button></div>
         <div class="chat-log" role="log" aria-label="Tin nhắn"></div>
         <p class="chat-status" role="status"></p>

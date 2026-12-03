@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace App\Controllers\Storefront;
 
 use App\Core\{Csrf, Request, Response, View};
-use App\Data\MockData;
+use App\Models\WarrantyModel;
 use App\Services\{AccountOrders, BuyerAuth, StorefrontContext, WarrantyService};
 use DomainException;
 
@@ -79,10 +79,9 @@ final class WarrantyController
 
     private function logs(array $device): array
     {
-        $ids = array_column($device['claims'], 'id');
         $logs = [];
-        foreach (MockData::rows('warranty_logs') as $event) {
-            if (in_array($event['warranty_claim_id'], $ids, true)) $logs[$event['warranty_claim_id']][] = $event;
+        foreach ($device['claims'] as $claim) {
+            $logs[$claim['id']] = WarrantyModel::logsForClaim((int) $claim['id']);
         }
         return $logs;
     }
