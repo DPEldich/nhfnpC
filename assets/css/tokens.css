@@ -189,6 +189,33 @@
   --bs-body-color: var(--text-primary);
   --bs-body-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Be Vietnam Pro", sans-serif;
 }
+:root {
+  --shell-gutter: 16px;
+  --shell-max: 1680px;
+  --shell-width: min(calc(100% - var(--shell-gutter) * 2), var(--shell-max));
+  --narrow-search-max: 700px;
+  --narrow-article-max: 780px;
+  --narrow-lookup-max: 850px;
+  --narrow-invoice-max: 1040px;
+  --narrow-purchase-max: 1248px;
+  --narrow-account-max: 1248px;
+  --narrow-form-max: 680px;
+  --catalog-filter-w: clamp(250px, 18.75vw, 270px);
+  --catalog-layout-gap: clamp(22px, 2vw, 32px);
+  --chat-edge-gap: 18px;
+}
+@media (min-width: 701px) {
+  :root { --shell-gutter: clamp(16px, calc(1.37vw + 6.41px), 20px); }
+}
+@media (min-width: 992px) {
+  :root { --shell-gutter: clamp(20px, calc(6.9444vw - 48.89px), 40px); }
+}
+@media (min-width: 1280px) {
+  :root { --shell-gutter: clamp(40px, calc(12.5vw - 120px), 60px); }
+}
+@media (min-width: 1440px) {
+  :root { --shell-gutter: clamp(60px, calc(2.5vw + 24px), 64px); }
+}
 .price, .countdown, .stock, table, .hero-price, progress, .detail-list, .sale-card small,
 .promo-bar, .promo-bar strong, .search-result small, .numeric, .bag-btn span, .pos-grid button,
 .money-input, .money-caption {

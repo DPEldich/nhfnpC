@@ -1,5 +1,5 @@
 .purchase { color: var(--text-primary); }
-.purchase-page { padding-bottom: 52px; }
+.purchase-page { max-width: var(--narrow-purchase-max); padding-bottom: 52px; }
 .purchase-crumb { min-height: 58px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-secondary); }
 .purchase-crumb a { color: inherit; }
 .purchase h1 { font-size: var(--storefront-title-size); font-weight: 700; letter-spacing: -.025em; line-height: 1.12; margin: 12px 0 30px; }
@@ -76,7 +76,7 @@
 .mini-line img { width: 64px; height: 64px; object-fit: contain; border-radius: 10px; padding: 5px; background: var(--media-surface); border: 1px solid var(--media-border); }
 .mini-line img[data-opaque] { background: var(--media-surface-opaque); }
 .mobile-total { display: none; }
-.invoice-page { max-width: 1040px; margin: 32px auto; }
+.invoice-page { max-width: var(--narrow-invoice-max); margin: 32px auto; }
 .invoice-banner { display: flex; align-items: center; gap: 18px; padding: 22px; border-radius: 18px; background: var(--bg-secondary); }
 .invoice-banner > span { width: 36px; height: 36px; flex: none; display: inline-grid; place-items: center; border-radius: 50%; background: var(--status-success); color: #fff; font-weight: 700; line-height: 1; }
 .invoice-banner > span .icon { width: 18px; height: 18px; }
@@ -111,7 +111,7 @@
   .invoice .order-table { min-width: 540px; }
 }
 @media print {
-  .invoice-page { margin: 0; padding: 0; }
+  .invoice-page { max-width: none; margin: 0; padding: 0; }
   .invoice { border: 0; padding: 0; margin: 0; }
   .invoice .order-table { min-width: 0; --bs-table-color: #111; --bs-table-border-color: #ddd; }
   .invoice .order-table :is(td,th) { padding: 4px; font-size: 10pt; }

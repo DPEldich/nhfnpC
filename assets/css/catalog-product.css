@@ -14,8 +14,9 @@
 .facet-actions { padding-top: 14px; border-top: 1px solid var(--border-hairline); }
 .facet-actions .btn-apple { flex: 1; }
 .reset-filter { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; white-space: nowrap; font-size: 14px; font-weight: 500; }
-.catalog-layout { display: grid; grid-template-columns: minmax(220px, 270px) minmax(0, 1fr); gap: clamp(22px,3.5vw,48px); align-items: start; margin-top: 24px; }
-.catalog-sidebar { --bs-offcanvas-height: min(85dvh,780px); --bs-offcanvas-bg: var(--bg-surface); }
+.catalog-layout { display: grid; grid-template-columns: var(--catalog-filter-w) minmax(0, 1fr); gap: var(--catalog-layout-gap); align-items: start; margin-top: 24px; }
+.catalog-sidebar { --bs-offcanvas-height: min(85dvh,780px); --bs-offcanvas-bg: var(--bg-surface); min-width: 0; }
+.result-area { min-width: 0; }
 .filter-heading { display: flex; align-items: center; justify-content: space-between; min-height: 52px; gap: 12px; }
 .result-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 52px; gap: 12px 16px; }
 .filter-heading h2, .result-heading h2, .detail-section h2 { font-size: clamp(23px,2vw,32px); font-weight: 600; letter-spacing: -.02em; margin: 0; }
@@ -57,9 +58,9 @@
 .detail-bar a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-primary); font-size: 13px; }
 .detail-bar .shell > a { font-weight: 600; }
 .detail-page section[id] { scroll-margin-top: 62px; }
-.detail-hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: clamp(32px,5vw,80px); align-items: start; padding: 12px 0 42px; }
+.detail-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(32px,4.5vw,76px); align-items: start; padding: 12px 0 42px; }
 .gallery { position: sticky; top: 112px; }
-.gallery-main { display: grid; place-items: center; aspect-ratio: 1.34; border-radius: 22px; background: var(--media-surface); border: 1px solid var(--media-border); padding: 16px; }
+.gallery-main { display: grid; place-items: center; width: 100%; max-height: 560px; aspect-ratio: 1.34; border-radius: 22px; background: var(--media-surface); border: 1px solid var(--media-border); padding: 16px; }
 .gallery-main:has(img[data-opaque]) { background: var(--media-surface-opaque); }
 .gallery-main img { height: 88%; width: 90%; object-fit: contain; min-height: 0; border-radius: 12px; }
 .gallery-strip, .sku-options { display: flex; gap: 10px; }
@@ -96,10 +97,10 @@
 .spec-table :is(th, td):nth-child(3), .spec-table :is(th, td):nth-child(4) { white-space: nowrap; }
 .spec-table small { display: block; color: var(--text-secondary); }
 .tech-specs { margin: 0; }
-.tech-specs > div { display: grid; grid-template-columns: minmax(120px, 37%) 1fr; gap: 16px; padding: 12px 16px; }
+.tech-specs > div { display: grid; grid-template-columns: minmax(120px, min(37%, 340px)) minmax(0, 1fr); gap: 16px; padding: 12px 16px; }
 .tech-specs > div:nth-child(odd) { background: var(--bg-secondary); border-radius: 8px; }
 .tech-specs dd { margin: 0; }
-.feedback-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: clamp(20px,5vw,70px); align-items: start; }
+.feedback-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: clamp(20px,5vw,70px); align-items: start; }
 .feedback-entry { padding: 12px 0; border-bottom: 1px solid var(--border-hairline); overflow-wrap: anywhere; }
 .feedback-entry p { margin: 6px 0; white-space: pre-line; }
 .buyer-label { display: inline-block; margin-left: 12px; color: var(--status-success); font-size: 12px; font-weight: 500; }
@@ -108,6 +109,9 @@
 .feedback-box label { margin-bottom: 14px; }
 .feedback-box p { margin: 0; color: var(--text-secondary); }
 .reply { margin: 14px 0 0 12px; padding-left: 16px; border-left: 2px solid var(--border-input); }
+@media (min-width: 1600px) {
+  #catalog-grid { grid-template-columns: repeat(4, minmax(0,1fr)); }
+}
 @media (max-width: 991px) {
   .catalog-layout { grid-template-columns: minmax(0,1fr); margin-top: 20px; }
   .catalog-sidebar { border-radius: 20px 20px 0 0; }

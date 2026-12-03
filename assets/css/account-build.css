@@ -1,4 +1,5 @@
 .workspace { padding-block: 42px 104px; font-variant-numeric: tabular-nums; }
+.workspace:not(.studio-page) { max-width: var(--narrow-account-max); }
 .workspace :is(h1,h2,h3,p) { overflow-wrap: anywhere; }
 .workspace-heading { margin: 18px 0 36px; }
 .workspace h1 { font-size: var(--storefront-title-size); font-weight: 700; letter-spacing: -.025em; }
@@ -17,6 +18,7 @@
 .surface-card h3 + p { margin-top: 8px; }
 .profile-list dd { margin-bottom: 16px; }
 .account-form { display: grid; gap: 14px; }
+.account-content > form.account-form { max-width: var(--narrow-form-max); }
 .account-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
 .account-form button.btn-apple { justify-self: start; }
 .address-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
@@ -62,7 +64,7 @@
 .build-manager { flex-wrap: wrap; align-items: end; padding-block: 22px; }
 .build-manager label { flex: 1 1 180px; font-size: .82rem; font-weight: 600; }
 .build-manager :is(input,select), .warranty-form :is(select,textarea) { margin-top: 5px; }
-.studio-grid { grid-template-columns: minmax(0,1.6fr) minmax(260px,1fr); grid-template-areas: "slots checks"; }
+.studio-grid { grid-template-columns: minmax(0, 1fr) clamp(300px, 28vw, 440px); grid-template-areas: "slots checks"; }
 .build-slots { grid-area: slots; }
 .slot-row { margin-bottom: 10px; }
 .studio-sidebar { grid-area: checks; display: grid; gap: 12px; min-width: 0; position: sticky; top: 72px; }
