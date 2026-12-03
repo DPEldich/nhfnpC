@@ -9,8 +9,8 @@ Tài liệu này là bộ quy tắc bắt buộc cho mọi phiên làm việc AI
 Luôn đọc và đối chiếu các file gốc sau trước khi thiết kế UI, đặt tên trường form hay viết SQL/PHP:
 - **Kiến trúc Layered MVC, Service Layer & Clean Code:** `docs/architecture.md`
 - **Thiết kế CSDL & Quy tắc Transaction (35 bảng, v3):** `database_design.md`
-- **Schema khởi tạo MySQL:** `pc_store_schema.sql`
-- **Dữ liệu demo tiếng Việt (Database `nhanphanpc`, pass `123456`):** `seed_demo.sql`
+- **Schema MySQL và dữ liệu demo tiếng Việt (Database `nhanphanpc`, mật khẩu tài khoản demo `123456`):** `database/install.sql`
+- **Hướng dẫn import XAMPP và nâng cấp database cũ:** `database/README.md`
 - **Bộ 11 Prompt dựng UI Apple (Code-First → Figma MCP):** `docs/ui_prompts.md`
 
 ---

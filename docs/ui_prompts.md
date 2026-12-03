@@ -6,7 +6,7 @@ Bộ prompt này đã đồng bộ 100% với **kiến trúc Layered MVC + Servi
 
 ### Tài nguyên & nền tảng đã sẵn sàng trong repo
 * Luật dự án: [AGENTS.md](../AGENTS.md) | Kiến trúc & Clean Code: [docs/architecture.md](architecture.md)
-* CSDL 35 bảng & 5 vai trò: [database_design.md](../database_design.md), [pc_store_schema.sql](../pc_store_schema.sql), [seed_demo.sql](../seed_demo.sql)
+* CSDL 35 bảng & 5 vai trò: [database_design.md](../database_design.md), [database/install.sql](../database/install.sql)
 * Bộ Core PHP đã kiểm thử trên XAMPP PHP 8.3: `app/bootstrap.php`, `config/{app,database}.php`, `app/Core/{Database,View,Request,Response,Csrf}.php`, `uploads/.htaccess`
 * **35 ảnh phần cứng nền sạch:** [assets/images/manifest.json](../assets/images/manifest.json)
 
@@ -60,7 +60,7 @@ NHIỆM VỤ: Xây dựng nền tảng Frontend Apple Design Language (Light Mod
      * `assets/js/core/ui.js`: Helper `formatVnd()`, `showToast()`, `escapeHtml()`.
 
 2. LỚP DỮ LIỆU MẪU ĐỒNG BỘ SCHEMA DB (`app/Data/MockData.php`, namespace `App\Data`):
-   - Khai báo dữ liệu mẫu đầy đủ cho 20 sản phẩm, 26 biến thể SKU (cùng tên cột y hệt `pc_store_schema.sql` và `seed_demo.sql`: `id`, `slug`, `product_type`, `sku`, `variant_name`, `price`, `sale_price`, `stock_quantity`, `image_url`, `attributes`, `components`), danh mục 2 cấp (`parent_id`, `component_slot`), thương hiệu, Flash Sale Cyber Week, khuyến mãi (`GIAM500K` + ưu đãi NV 10%), 4 đơn hàng mẫu kèm serial, phiếu bảo hành `BH-20261202-001` kèm `warranty_logs`, 2 bài tin tức, 5 vai trò & 8 user mẫu, 2 NCC, và hội thoại chat.
+   - Khai báo dữ liệu mẫu đầy đủ cho 20 sản phẩm, 26 biến thể SKU (cùng tên cột y hệt `database/install.sql`: `id`, `slug`, `product_type`, `sku`, `variant_name`, `price`, `sale_price`, `stock_quantity`, `image_url`, `attributes`, `components`), danh mục 2 cấp (`parent_id`, `component_slot`), thương hiệu, Flash Sale Cyber Week, khuyến mãi (`GIAM500K` + ưu đãi NV 10%), 4 đơn hàng mẫu kèm serial, phiếu bảo hành `BH-20261202-001` kèm `warranty_logs`, 2 bài tin tức, 5 vai trò & 8 user mẫu, 2 NCC, và hội thoại chat.
    - 100% ảnh dùng đường dẫn local thật từ `assets/images/manifest.json`.
 
 3. LAYOUTS & PARTIALS DÙNG CHUNG (`app/Views/`):

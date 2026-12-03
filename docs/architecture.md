@@ -15,7 +15,7 @@ Tài liệu này khóa chuẩn **Kiến trúc phần mềm (Layered MVC + Servic
    * **Models (Repositories)** → chỉ chứa truy vấn SQL PDO (`Prepared Statements` 100%), trả mảng chuẩn hóa.
    * **Views (Layouts + Partials + Pages)** → chỉ hiển thị HTML5 + Bootstrap 5.3 từ mảng `$data` nhận được, mọi output thoát XSS qua `e()`. **Không gọi SQL, không chứa logic nghiệp vụ.**
 3. **Cầu nối mượt từ UI-First sang Backend PDO (`MockData` Contract):**
-   * Ở giai đoạn dựng giao diện trước, Controller lấy dữ liệu từ `app/Data/MockData.php` với **cấu trúc khóa mảng y hệt tên cột trong `pc_store_schema.sql`** (`id`, `slug`, `sku`, `price`, `sale_price`, `image_url`, `order_status`...).
+   * Ở giai đoạn dựng giao diện trước, Controller lấy dữ liệu từ `app/Data/MockData.php` với **cấu trúc khóa mảng y hệt tên cột trong `database/install.sql`** (`id`, `slug`, `sku`, `price`, `sale_price`, `image_url`, `order_status`...).
    * Khi ghép Backend thật, **không phải sửa HTML trong `app/Views/`** — chỉ đổi nguồn gọi trong Controller sang `Model` / `Service`!
 
 ### Sơ đồ luồng xử lý Request
@@ -47,9 +47,10 @@ flowchart LR
 │   ├── architecture.md               # Tài liệu kiến trúc & Clean Code (file này)
 │   └── ui_prompts.md                 # 11 lượt prompt dựng UI Apple + đẩy Figma
 ├── database_design.md                # Thiết kế CSDL v3 & quy tắc Transaction
-├── pc_store_schema.sql               # DDL tạo 35 bảng MySQL
-├── seed_demo.sql                     # Dữ liệu demo tiếng Việt + đường dẫn ảnh local
-├── update_demo_images.sql            # Script idempotent cập nhật ảnh vào DB có sẵn
+├── database/
+│   ├── install.sql                   # Schema MySQL và dữ liệu demo tiếng Việt
+│   ├── migrations/                   # Script dành cho database cũ
+│   └── README.md                     # Hướng dẫn import trên XAMPP
 │
 ├── config/
 │   ├── app.php                       # Tên app, múi giờ +07:00, tự nhận BASE_URL XAMPP

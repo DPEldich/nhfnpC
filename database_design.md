@@ -3,7 +3,7 @@
 Tài liệu thiết kế CSDL **phiên bản v3** cho đồ án cá nhân bằng **PHP thuần (PDO) + MySQL 8.0.16+ / MariaDB 10.4+ (XAMPP/Laragon)**, đã đồng bộ chặt giữa **ràng buộc ở tầng CSDL** và **quy tắc transaction ở tầng PHP**.
 
 > [!TIP]
-> File SQL tạo đủ **35 bảng + dữ liệu khởi tạo mẫu**: [pc_store_schema.sql](./pc_store_schema.sql) *(chỉ dùng để khởi tạo database trống; nếu nâng cấp database v3 đã có dữ liệu mà giữ nguyên toàn bộ bảng/dữ liệu seed, chạy các script bổ sung idempotent [upgrade_pdo_audit_fix.sql](./upgrade_pdo_audit_fix.sql) và [upgrade_serial_reservation_history.sql](./upgrade_serial_reservation_history.sql))*.
+> [database/install.sql](./database/install.sql) tạo database `nhanphanpc`, 35 bảng và nạp dữ liệu demo trong một lượt import. Hướng dẫn cài mới và các script dành cho database v3 đã có dữ liệu nằm trong [database/README.md](./database/README.md).
 >
 > **Cấu hình bắt buộc trên mỗi kết nối PDO:** Chạy `SET time_zone = '+07:00';` ngay sau `new PDO(...)` để mọi mốc `NOW()`, Flash Sale và báo cáo Thu Chi dùng đúng giờ Việt Nam.
 
@@ -259,7 +259,7 @@ Trong 1 transaction PDO (`SET TRANSACTION ISOLATION LEVEL READ COMMITTED`), khó
    WHERE id = ? AND variant_id = ? AND status = 'in_stock'
      AND order_item_id IS NULL AND order_item_component_id IS NULL;
    ```
-4. Đổi `orders.order_status = 'confirmed'`. *(Chưa lập phiếu xuất kho `inventory_receipts` ở bước này; cột JSON `product_serials.reservation_history` giữ nguyên `NULL` với dữ liệu seed cũ và chỉ ghi nhận các lần giữ/giải phóng mới theo transaction, được bổ sung an toàn qua [upgrade_serial_reservation_history.sql](./upgrade_serial_reservation_history.sql)).*
+4. Đổi `orders.order_status = 'confirmed'`. *(Chưa lập phiếu xuất kho `inventory_receipts` ở bước này; cột JSON `product_serials.reservation_history` giữ nguyên `NULL` với dữ liệu demo cũ và chỉ ghi nhận các lần giữ/giải phóng mới theo transaction, được bổ sung an toàn qua [upgrade_serial_reservation_history.sql](./database/migrations/upgrade_serial_reservation_history.sql)).*
 
 #### Mốc 2 — Xuất kho & Bàn giao (Online khi chuyển `confirmed -> shipping/completed`)
 Trong transaction `READ COMMITTED`:

@@ -1,5 +1,5 @@
 -- ============================================================================
--- CAP NHAT DUONG DAN ANH LOCAL CHO DATABASE DA IMPORT `seed_demo.sql`
+-- CAP NHAT DUONG DAN ANH LOCAL CHO DATABASE CO DU LIEU DEMO CU
 -- An toan khi chay lai nhieu lan (idempotent) tren database `nhanphanpc`
 -- ============================================================================
 
