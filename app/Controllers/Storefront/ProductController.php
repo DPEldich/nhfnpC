@@ -8,7 +8,7 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\View;
 use App\Models\{CategoryModel, ProductModel};
-use App\Services\{ProductFeedback, StorefrontContext};
+use App\Services\{PcGamingCurator, ProductFeedback, StorefrontContext};
 use DomainException;
 
 final class ProductController
@@ -16,24 +16,15 @@ final class ProductController
     public function show(): void
     {
         $layout = StorefrontContext::data() + ['pageStyles' => ['css/catalog-product.css']];
-        $slug = is_string(Request::get('slug', '')) ? Request::string('slug', 'pc-gaming-i5-14400f-rtx-5060ti') : '';
-        $product = ProductModel::findBySlug($slug);
+        $product = $this->resolveProduct();
         if (!$product || !$product['is_active'] || !array_filter(array_column($product['variants'], 'is_active'))) {
             http_response_code(404);
             View::render('storefront/product_not_found', ['pageTitle' => 'Không tìm thấy sản phẩm'] + $layout);
             return;
         }
         $feedback = new ProductFeedback($layout['customer']['id'] ?? 0);
-        $variants = array_values(array_filter($product['variants'], static fn ($v) => $v['is_active']));
-        $options = [];
-        foreach ($variants as $variant) {
-            $options[$variant['sku']] = $variant + [
-                'specs' => ProductModel::specifications($product, $variant) + $this->buildSpecs($variant),
-                'available' => $this->available($variant),
-            ];
-        }
-        $sku = Request::get('sku');
-        $selected = is_string($sku) && isset($options[$sku]) ? $options[$sku] : ($options[$product['default_variant']['sku']] ?? reset($options));
+        $options = $this->buildOptions($product);
+        $selected = $this->pickSelected($product, $options);
         $error = Request::method() === 'POST' ? $this->submit($product, $selected, $feedback) : '';
         View::render('storefront/product_detail', [
             'pageTitle' => $product['name'] . ' — nhfnpC', 'product' => $product,
@@ -41,6 +32,81 @@ final class ProductController
             'category' => CategoryModel::byId()[$product['category_id']],
             'error' => $error, 'pageScripts' => ['storefront/product.js'],
         ] + $feedback->forProduct($product['id']) + $layout, 'storefront');
+    }
+
+    private function resolveProduct(): ?array
+    {
+        $rawSlug = Request::get('slug');
+        $rawSku = Request::get('sku');
+        if (($rawSlug !== null && !is_string($rawSlug)) || ($rawSku !== null && !is_string($rawSku))) {
+            return null;
+        }
+        $slug = is_string($rawSlug) ? trim($rawSlug) : null;
+        $sku = is_string($rawSku) ? trim($rawSku) : '';
+
+        if ($slug === '') {
+            return null;
+        }
+        if ($slug !== null) {
+            $product = ProductModel::findBySlug($slug);
+            if ($product && $product['is_active']) {
+                return $product;
+            }
+            $legacy = PcGamingCurator::resolveLegacySlug($slug);
+            if ($legacy && Request::method() === 'GET') {
+                Response::redirect('product.php?' . http_build_query([
+                    'slug' => $legacy['slug'],
+                    'sku' => $sku !== '' ? $sku : $legacy['sku'],
+                ]), 302);
+            }
+            return $product;
+        }
+        if ($sku !== '') {
+            return ProductModel::findBySku($sku);
+        }
+        return ProductModel::findBySlug('pc-gaming-i5-14400f-rtx-5060ti');
+    }
+
+    private function buildOptions(array $product): array
+    {
+        $variants = array_values(array_filter($product['variants'], static fn ($v) => $v['is_active']));
+        if (($product['product_type'] ?? '') === 'prebuilt_pc') {
+            usort($variants, static fn (array $a, array $b): int =>
+                ($a['effective_price'] <=> $b['effective_price'])
+                ?: ($b['is_default'] <=> $a['is_default'])
+                ?: ($a['id'] <=> $b['id'])
+            );
+        }
+        $options = [];
+        foreach ($variants as $variant) {
+            $isShowroom = PcGamingCurator::isShowroomOnly($product, $variant);
+            $options[$variant['sku']] = $variant + [
+                'specs' => array_replace(ProductModel::specifications($product, $variant), $this->buildSpecs($variant)),
+                'available' => $isShowroom ? 0 : $this->available($variant),
+                'is_showroom' => $isShowroom,
+                'showroom_badge' => $isShowroom ? PcGamingCurator::showroomBadge() : '',
+            ];
+        }
+        return $options;
+    }
+
+    private function pickSelected(array $product, array $options): array
+    {
+        $sku = Request::get('sku');
+        if (is_string($sku) && isset($options[$sku])) {
+            return $options[$sku];
+        }
+        $defaultSku = $product['default_variant']['sku'] ?? '';
+        $default = $options[$defaultSku] ?? reset($options);
+        if (($default['available'] ?? 0) > 0) {
+            return $default;
+        }
+        foreach ($options as $option) {
+            if (($option['available'] ?? 0) > 0) {
+                return $option;
+            }
+        }
+        return $default;
     }
 
     private function buildSpecs(array $variant): array

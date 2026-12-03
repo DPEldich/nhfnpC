@@ -55,6 +55,7 @@
             <?php endforeach; ?>
         </div>
     <?php endforeach; ?></section>
+    <?php if (!$category) foreach ($prebuiltRows ?? [] as $row) View::partial('product_rail', $row); ?>
     <section class="split-grid home-section" id="studio" aria-label="Khám phá PC">
         <article class="collection gaming"><div><p class="eyebrow">PC RÁP SẴN</p><h2>PC Gaming.</h2>
             <a href="<?= e(url('catalog.php?category=pc-gaming')) ?>">Xem bộ sưu tập <?php View::partial('icon', ['name' => 'arrow-right']); ?></a></div>

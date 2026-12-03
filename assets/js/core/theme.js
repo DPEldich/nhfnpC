@@ -51,7 +51,7 @@
         hint.textContent = '↔ Vuốt ngang hoặc dùng phím mũi tên để xem đủ cột';
         el.after(hint);
       }
-      if (hint) hint.hidden = !overflow;
+      if (hint && hint.hidden !== !overflow) hint.hidden = !overflow;
     }
   }
   function bindScrollNode(el) {

@@ -7,19 +7,43 @@
     });
   }));
 
-  const rail = document.getElementById('category-rail');
-  const arrows = [...document.querySelectorAll('[data-scroll]')];
-  function updateArrows() {
-    arrows[0].disabled = rail.scrollLeft < 1;
-    arrows[1].disabled = rail.scrollLeft >= rail.scrollWidth - rail.clientWidth - 1;
-  }
-  arrows.forEach(button => button.addEventListener('click', () => {
-    rail.scrollBy({ left: Number(button.dataset.scroll) * rail.clientWidth * .8,
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-  }));
-  rail.addEventListener('scroll', updateArrows, { passive: true });
-  new ResizeObserver(updateArrows).observe(rail);
-  updateArrows();
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const railGroups = new Map();
+  document.querySelectorAll('[data-scroll][aria-controls]').forEach(button => {
+    const id = button.getAttribute('aria-controls');
+    const rail = id ? document.getElementById(id) : null;
+    if (!rail) return;
+    if (!railGroups.has(rail)) railGroups.set(rail, []);
+    railGroups.get(rail).push(button);
+  });
+
+  railGroups.forEach((buttons, rail) => {
+    const prevButtons = buttons.filter(btn => Number(btn.dataset.scroll) < 0);
+    const nextButtons = buttons.filter(btn => Number(btn.dataset.scroll) > 0);
+    const controlsWrap = rail.classList.contains('product-rail') ? buttons[0]?.closest('.rail-controls') : null;
+
+    function updateArrows() {
+      const maxScroll = Math.max(0, rail.scrollWidth - rail.clientWidth);
+      const fits = maxScroll <= 4;
+      prevButtons.forEach(btn => { btn.disabled = fits || rail.scrollLeft <= 2; });
+      nextButtons.forEach(btn => { btn.disabled = fits || rail.scrollLeft >= maxScroll - 2; });
+      if (controlsWrap) controlsWrap.hidden = fits;
+    }
+
+    buttons.forEach(button => button.addEventListener('click', () => {
+      rail.scrollBy({
+        left: Number(button.dataset.scroll) * rail.clientWidth * 0.8,
+        behavior: reducedMotion.matches ? 'instant' : 'smooth',
+      });
+    }));
+
+    rail.addEventListener('scroll', updateArrows, { passive: true });
+    new ResizeObserver(updateArrows).observe(rail);
+    updateArrows();
+  });
+  window.addEventListener('load', () => {
+    railGroups.forEach((_, rail) => rail.dispatchEvent(new Event('scroll')));
+  });
 
   function tick(timer) {
     const now = Math.floor(Date.now() / 1000);

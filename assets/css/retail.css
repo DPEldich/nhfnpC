@@ -10,7 +10,7 @@
 .serial-batch-field { margin-top: 10px; }
 .retail-panel :is(input, select, button), .retail-modal :is(input, select, button) { min-height: 44px; }
 .pos-layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 18px; align-items: start; }
-.pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 10px; margin-top: 16px; }
+.pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 10px; margin-top: 16px; max-height: clamp(420px, 68vh, 720px); overflow-y: auto; padding-right: 4px; align-content: start; }
 .pos-grid button { border: 1px solid var(--border-hairline); background: var(--bg-secondary); color: var(--text-primary); border-radius: 14px; text-align: left; padding: 10px; display: grid; gap: 6px; min-width: 0; align-content: start; font-weight: 600; font-size: 13px; }
 .pos-grid button:hover { border-color: var(--border-input); background: var(--bg-elevated); }
 .pos-grid strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 13px; font-weight: 600; line-height: 1.35; min-height: calc(2 * 1.35em); }

@@ -11,7 +11,7 @@ use App\Services\StorefrontContext;
 
 final class CatalogController
 {
-    private const PER_PAGE = 6;
+    private const PER_PAGE = 12;
 
     public function index(): void
     {
@@ -66,7 +66,10 @@ final class CatalogController
     {
         $variant = $item['variant'];
         $variant['image_url'] = asset((string) $variant['image_url']);
-        $item['url'] = url('product.php?slug=' . rawurlencode($item['slug']));
+        $item['url'] = url('product.php?' . http_build_query([
+            'slug' => $item['slug'],
+            'sku' => $variant['sku'],
+        ]));
         $item['variant'] = $variant;
         return $item;
     }

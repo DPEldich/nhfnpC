@@ -194,26 +194,398 @@ function checkBuild(parts, items) {
     meter.value = meterTdp !== null && watts ? Math.min(meterTdp, watts) : 0;
     meter.dataset.level = tdp !== null && watts ? (watts >= tdp + 150 ? 'success' : 'warning') : 'pending';
   }
+  const pickerBody = picker.querySelector('.picker-body');
+  const searchInput = el('picker-search');
+  const searchClear = el('picker-search-clear');
+  const filterToggle = el('picker-filter-toggle');
+  const pickerCount = el('picker-count');
+  const pickerClear = el('picker-clear');
+  const filtersEl = el('picker-filters');
+  const resultsPane = el('picker-results-pane');
+  const pickerItems = el('picker-items');
+
+  const slotFilters = Object.create(null);
+  let slotParts = [];
+  let priceMinInput = null;
+  let priceMaxInput = null;
+  let rangeHintEl = null;
+  let mobileFiltersOpen = false;
+
+  // NFD leaves đ/Đ intact, so fold them explicitly before stripping combining marks.
+  function foldVi(value) {
+    return String(value ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, 'd')
+      .toLowerCase()
+      .trim();
+  }
+  // Guard against false, 0, and '0' from serialized PHP spec flags.
+  function isFilterable(flag) {
+    return flag === true || flag === 1 || flag === '1' || String(flag).toLowerCase() === 'true';
+  }
+  function nonEmptyValues(spec) {
+    if (!spec || !Array.isArray(spec.values)) return [];
+    return spec.values.map(v => String(v ?? '').trim()).filter(v => v !== '');
+  }
+  function getSlotState(slot) {
+    return (slotFilters[slot] ??= {
+      query: '',
+      brands: new Set(),
+      minPrice: '',
+      maxPrice: '',
+      minBadInput: false,
+      maxBadInput: false,
+      specs: Object.create(null),
+    });
+  }
+  function collectSlotFilterMeta(partsList) {
+    const brandSet = new Set();
+    const eavMap = Object.create(null);
+    let minPrice = Infinity;
+    let maxPrice = -Infinity;
+
+    for (const part of partsList) {
+      const price = Number(part.price);
+      if (Number.isFinite(price)) {
+        if (price < minPrice) minPrice = price;
+        if (price > maxPrice) maxPrice = price;
+      }
+      const brand = String(part.brand ?? '').trim();
+      if (brand !== '') brandSet.add(brand);
+
+      if (!part.specs || typeof part.specs !== 'object') continue;
+      for (const [code, spec] of Object.entries(part.specs)) {
+        if (!spec || !isFilterable(spec.filterable)) continue;
+        const vals = nonEmptyValues(spec);
+        if (!vals.length) continue;
+        const group = (eavMap[code] ??= {
+          code,
+          name: String(spec.name || code).trim(),
+          unit: String(spec.unit || '').trim(),
+          values: new Set(),
+        });
+        for (const v of vals) group.values.add(v);
+      }
+    }
+
+    const brands = Array.from(brandSet).sort((a, b) => a.localeCompare(b, 'vi', { sensitivity: 'base' }));
+    const eavGroups = Object.values(eavMap)
+      .filter(g => g.values.size > 0)
+      .map(g => ({
+        ...g,
+        values: Array.from(g.values).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true, sensitivity: 'base' })),
+      }));
+
+    return {
+      brands,
+      eavGroups,
+      hasPriceBounds: Number.isFinite(minPrice) && Number.isFinite(maxPrice),
+      minPrice,
+      maxPrice,
+    };
+  }
+  function evaluatePriceFilter(state) {
+    const minRaw = state.minPrice.trim();
+    const maxRaw = state.maxPrice.trim();
+    const minVal = minRaw === '' ? null : Number(minRaw);
+    const maxVal = maxRaw === '' ? null : Number(maxRaw);
+    const minInvalid = state.minBadInput || (minVal !== null && (!Number.isFinite(minVal) || minVal < 0));
+    const maxInvalid = state.maxBadInput || (maxVal !== null && (!Number.isFinite(maxVal) || maxVal < 0));
+
+    if (minInvalid || maxInvalid) {
+      return {
+        active: true, valid: false, minInvalid, maxInvalid, min: null, max: null,
+        hint: 'Giá không hợp lệ (cần lớn hơn hoặc bằng 0 ₫). Đang tạm bỏ qua lọc theo giá.',
+      };
+    }
+    if (minVal !== null && maxVal !== null && minVal > maxVal) {
+      return {
+        active: true, valid: false, minInvalid: true, maxInvalid: true, min: null, max: null,
+        hint: 'Giá từ đang lớn hơn Giá đến. Đang tạm bỏ qua lọc theo giá.',
+      };
+    }
+    return {
+      active: minVal !== null || maxVal !== null, valid: true,
+      minInvalid: false, maxInvalid: false, min: minVal, max: maxVal, hint: '',
+    };
+  }
+  function matchesSlotFilters(part, state, priceState) {
+    const foldedQuery = foldVi(state.query);
+    if (foldedQuery !== '') {
+      const haystack = [part.name, part.version, part.sku].map(foldVi).join(' ');
+      const tokens = foldedQuery.split(/\s+/).filter(Boolean);
+      if (!tokens.every(token => haystack.includes(token))) return false;
+    }
+
+    if (state.brands.size > 0) {
+      const brand = String(part.brand ?? '').trim();
+      if (!state.brands.has(brand)) return false;
+    }
+
+    if (priceState.valid && priceState.active) {
+      const price = Number(part.price);
+      if (!Number.isFinite(price)) return false;
+      if (priceState.min !== null && price < priceState.min) return false;
+      if (priceState.max !== null && price > priceState.max) return false;
+    }
+
+    for (const [code, selected] of Object.entries(state.specs)) {
+      if (!selected.size) continue;
+      const spec = part.specs?.[code];
+      if (!spec || !isFilterable(spec.filterable)) return false;
+      const skuValues = nonEmptyValues(spec);
+      if (!skuValues.some(val => selected.has(val))) return false;
+    }
+
+    return true;
+  }
+  function buildCheckGroup(title, values, isChecked, onChange, unit = '') {
+    const group = node('details', null, 'picker-filter-group');
+    group.open = true;
+    const summary = node('summary', null, 'picker-filter-summary');
+    summary.append(node('span', unit ? title + ' (' + unit + ')' : title));
+    const list = node('div', null, 'picker-check-list');
+
+    for (const val of values) {
+      const label = node('label', null, 'picker-check');
+      const cb = node('input', null, 'form-check-input');
+      cb.type = 'checkbox';
+      cb.value = val;
+      cb.checked = isChecked(val);
+      cb.addEventListener('change', () => onChange(val, cb.checked));
+      label.append(cb, node('span', unit ? val + ' ' + unit : val));
+      list.append(label);
+    }
+
+    group.append(summary, list);
+    return group;
+  }
+  function buildFilterSidebar(partsList, state) {
+    filtersEl.replaceChildren();
+    priceMinInput = null;
+    priceMaxInput = null;
+    rangeHintEl = null;
+
+    if (!partsList.length) {
+      filtersEl.append(node('p', 'Chưa có bộ lọc cho mục này.', 'picker-filter-empty'));
+      return;
+    }
+
+    const meta = collectSlotFilterMeta(partsList);
+    const priceGroup = node('section', null, 'picker-filter-group');
+    priceGroup.append(node('h3', 'Khoảng giá', 'picker-filter-heading'));
+    if (meta.hasPriceBounds) {
+      const boundsText = meta.minPrice === meta.maxPrice
+        ? 'Giá hiện có: ' + money(meta.minPrice)
+        : 'Giá hiện có: ' + money(meta.minPrice) + ' – ' + money(meta.maxPrice);
+      priceGroup.append(node('p', boundsText, 'picker-price-bounds'));
+    }
+
+    const priceInputs = node('div', null, 'picker-price-inputs');
+    const makePriceField = (id, labelText, initialValue, placeholder, onInput) => {
+      const wrap = node('label', null, 'picker-price-field');
+      wrap.htmlFor = id;
+      const input = node('input', null, 'form-control');
+      input.id = id;
+      input.type = 'number';
+      input.min = '0';
+      input.step = '1';
+      input.inputMode = 'numeric';
+      input.placeholder = placeholder;
+      input.value = initialValue;
+      input.addEventListener('input', () => onInput(input));
+      wrap.append(node('span', labelText), input);
+      return { wrap, input };
+    };
+
+    const minPlaceholder = meta.hasPriceBounds ? String(Math.floor(meta.minPrice)) : '0';
+    const maxPlaceholder = meta.hasPriceBounds ? String(Math.ceil(meta.maxPrice)) : '0';
+    const minField = makePriceField('picker-price-min', 'Từ (₫)', state.minPrice, minPlaceholder, input => {
+      state.minPrice = input.value;
+      state.minBadInput = Boolean(input.validity?.badInput);
+      renderResults();
+    });
+    const maxField = makePriceField('picker-price-max', 'Đến (₫)', state.maxPrice, maxPlaceholder, input => {
+      state.maxPrice = input.value;
+      state.maxBadInput = Boolean(input.validity?.badInput);
+      renderResults();
+    });
+    priceMinInput = minField.input;
+    priceMaxInput = maxField.input;
+    priceInputs.append(minField.wrap, maxField.wrap);
+
+    rangeHintEl = node('p', '', 'picker-range-hint');
+    rangeHintEl.id = 'picker-range-hint';
+    rangeHintEl.setAttribute('role', 'status');
+    rangeHintEl.hidden = true;
+
+    priceGroup.append(priceInputs, rangeHintEl);
+    filtersEl.append(priceGroup);
+
+    if (meta.brands.length) {
+      filtersEl.append(buildCheckGroup(
+        'Thương hiệu',
+        meta.brands,
+        val => state.brands.has(val),
+        (val, checked) => {
+          if (checked) state.brands.add(val);
+          else state.brands.delete(val);
+          renderResults();
+        }
+      ));
+    }
+
+    for (const group of meta.eavGroups) {
+      filtersEl.append(buildCheckGroup(
+        group.name,
+        group.values,
+        val => Boolean(state.specs[group.code]?.has(val)),
+        (val, checked) => {
+          const set = (state.specs[group.code] ??= new Set());
+          if (checked) set.add(val);
+          else {
+            set.delete(val);
+            if (!set.size) delete state.specs[group.code];
+          }
+          renderResults();
+        },
+        group.unit
+      ));
+    }
+  }
+  function resetActiveFilters() {
+    if (!activeSlot) return;
+    const state = getSlotState(activeSlot);
+    state.query = '';
+    state.brands.clear();
+    state.minPrice = '';
+    state.maxPrice = '';
+    state.minBadInput = false;
+    state.maxBadInput = false;
+    state.specs = Object.create(null);
+
+    searchInput.value = '';
+    if (priceMinInput) priceMinInput.value = '';
+    if (priceMaxInput) priceMaxInput.value = '';
+    filtersEl.querySelectorAll('input[type="checkbox"]').forEach(cb => { cb.checked = false; });
+
+    renderResults();
+    searchInput.focus();
+  }
+  // Only replace results & status text so focus stays in search/filter controls.
+  function renderResults() {
+    if (!activeSlot) return;
+    const state = getSlotState(activeSlot);
+    const priceState = evaluatePriceFilter(state);
+    const filtered = slotParts.filter(part => matchesSlotFilters(part, state, priceState));
+
+    if (rangeHintEl) {
+      rangeHintEl.textContent = priceState.hint;
+      rangeHintEl.hidden = !priceState.hint;
+    }
+    if (priceMinInput) {
+      if (priceState.minInvalid) priceMinInput.setAttribute('aria-invalid', 'true');
+      else priceMinInput.removeAttribute('aria-invalid');
+    }
+    if (priceMaxInput) {
+      if (priceState.maxInvalid) priceMaxInput.setAttribute('aria-invalid', 'true');
+      else priceMaxInput.removeAttribute('aria-invalid');
+    }
+
+    searchClear.hidden = state.query === '';
+
+    const activeFilterCount = state.brands.size
+      + Object.values(state.specs).reduce((sum, set) => sum + set.size, 0)
+      + (priceState.active ? 1 : 0);
+    filterToggle.textContent = activeFilterCount ? 'Bộ lọc (' + activeFilterCount + ')' : 'Bộ lọc';
+
+    const hasAnyActive = state.query !== '' || activeFilterCount > 0;
+    pickerClear.disabled = !hasAnyActive;
+
+    pickerCount.textContent = slotParts.length
+      ? filtered.length + ' / ' + slotParts.length + ' linh kiện'
+      : '0 linh kiện';
+
+    pickerItems.replaceChildren();
+    if (!slotParts.length) {
+      const empty = node('div', null, 'picker-empty-state');
+      empty.append(node('p', 'Chưa có linh kiện thuộc khe này trong danh mục.'));
+      pickerItems.append(empty);
+    } else if (!filtered.length) {
+      const empty = node('div', null, 'picker-empty-state');
+      empty.append(
+        node('p', 'Không tìm thấy linh kiện phù hợp với từ khóa hoặc bộ lọc hiện tại.'),
+        button('Xóa tìm kiếm và bộ lọc', resetActiveFilters, 'Xóa tìm kiếm và bộ lọc')
+      );
+      pickerItems.append(empty);
+    } else {
+      for (const part of filtered) {
+        const card = node('article', null, 'picker-part');
+        const info = node('div', null, 'part-info');
+        const subtitle = [part.brand, part.version, part.sku].filter(v => String(v ?? '').trim() !== '').join(' · ');
+        info.append(node('h3', part.name), node('small', subtitle));
+        const specs = Object.values(part.specs || {})
+          .map(s => {
+            const vals = nonEmptyValues(s);
+            return vals.length ? s.name + ': ' + vals.join(', ') + (s.unit ? ' ' + s.unit : '') : '';
+          })
+          .filter(Boolean);
+        if (specs.length) info.append(node('small', specs.join(' · ')));
+        info.append(node('strong', money(part.price)), node('small', 'Tồn kho: ' + part.stock));
+        const pick = button('Chọn', () => {
+          edit(part, multiple.includes(activeSlot) ? (items[part.id] || 0) + 1 : 1);
+          bootstrap.Modal.getOrCreateInstance(picker).hide();
+        }, 'Chọn ' + part.sku);
+        pick.disabled = part.stock < 1 || (items[part.id] || 0) >= 999;
+        card.append(image(part), info, pick);
+        pickerItems.append(card);
+      }
+    }
+
+    resultsPane.scrollTop = 0;
+  }
+
+  searchInput.addEventListener('keydown', event => {
+    // Prevent Chrome's native Escape clear on input[type="search"] while letting Escape bubble to Bootstrap modal.
+    if (event.key === 'Escape') event.preventDefault();
+  });
+  searchInput.addEventListener('input', () => {
+    if (!activeSlot) return;
+    getSlotState(activeSlot).query = searchInput.value;
+    renderResults();
+  });
+  searchClear.addEventListener('click', () => {
+    if (!activeSlot) return;
+    getSlotState(activeSlot).query = '';
+    searchInput.value = '';
+    renderResults();
+    searchInput.focus();
+  });
+  pickerClear.addEventListener('click', resetActiveFilters);
+  filterToggle.addEventListener('click', () => {
+    mobileFiltersOpen = !mobileFiltersOpen;
+    filterToggle.setAttribute('aria-expanded', String(mobileFiltersOpen));
+    filtersEl.classList.toggle('is-open', mobileFiltersOpen);
+  });
+
   picker.addEventListener('show.bs.modal', event => {
-    const row = event.relatedTarget.closest('[data-slot]');
+    const row = event.relatedTarget?.closest('[data-slot]');
+    if (!row) return;
     activeSlot = row.dataset.slot;
     el('picker-title').textContent = 'Chọn ' + row.querySelector('h3').textContent.toLowerCase();
-    const list = el('picker-items');
-    list.replaceChildren();
-    Object.values(parts).filter(p => p.slot === activeSlot).forEach(part => {
-      const card = node('article', null, 'picker-part'), info = node('div', null, 'part-info');
-      info.append(node('h3', part.name), node('small', part.version + ' · ' + part.sku));
-      const specs = Object.values(part.specs).map(s => s.name + ': ' + s.values.join(', ') + (s.unit ? ' ' + s.unit : ''));
-      info.append(node('small', specs.join(' · ')), node('strong', money(part.price)), node('small', 'Tồn kho: ' + part.stock));
-      const pick = button('Chọn', () => {
-        edit(part, multiple.includes(activeSlot) ? (items[part.id] || 0) + 1 : 1);
-        bootstrap.Modal.getInstance(picker).hide();
-      }, 'Chọn ' + part.sku);
-      pick.disabled = part.stock < 1 || (items[part.id] || 0) >= 999;
-      card.append(image(part), info, pick);
-      list.append(card);
-    });
-    if (!list.children.length) list.append(node('p', 'Chưa có linh kiện thuộc khe này trong danh mục.'));
+    slotParts = Object.values(parts).filter(p => p.slot === activeSlot);
+    const state = getSlotState(activeSlot);
+    if (state.minBadInput && state.minPrice === '') state.minBadInput = false;
+    if (state.maxBadInput && state.maxPrice === '') state.maxBadInput = false;
+    searchInput.value = state.query;
+    mobileFiltersOpen = false;
+    filterToggle.setAttribute('aria-expanded', 'false');
+    filtersEl.classList.remove('is-open');
+    buildFilterSidebar(slotParts, state);
+    renderResults();
+    filtersEl.scrollTop = 0;
+    pickerBody.scrollTop = 0;
   });
   function load(build) {
     current = build || null;

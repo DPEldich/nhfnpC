@@ -105,7 +105,16 @@
           const text = document.createElement('span');
           text.textContent = item.name;
           const price = document.createElement('small');
-          price.textContent = formatVnd(item.price) + (item.is_flash_sale ? ' · Flash Sale' : '');
+          const isPc = item.product_type === 'prebuilt_pc';
+          const matchVar = Number(item.matching_variants) || 1;
+          const totalVar = Number(item.total_variants) || matchVar;
+          const parts = [((isPc && matchVar > 1) ? 'Từ ' : '') + formatVnd(item.price)];
+          if (isPc) {
+            parts.push(matchVar < totalVar ? `${matchVar}/${totalVar} cấu hình phù hợp` : `${totalVar} cấu hình`);
+          }
+          if (item.is_showroom) parts.push('Trưng bày');
+          if (item.is_flash_sale) parts.push('Flash Sale');
+          price.textContent = parts.join(' · ');
           text.append(price);
           link.append(img, text);
           results.append(link);

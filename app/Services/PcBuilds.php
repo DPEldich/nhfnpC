@@ -27,6 +27,7 @@ final class PcBuilds
                     'id' => $v['id'], 'slot' => $slot, 'sku' => $v['sku'],
                     'name' => $p['name'], 'version' => $v['variant_name'], 'image' => asset($v['image_url']),
                     'price' => $v['sale_price'] ?? $v['price'], 'stock' => $v['stock_quantity'],
+                    'brand' => trim((string) ($p['brand'] ?? '')),
                     'specs' => ProductModel::specifications($p, $v),
                 ];
             }

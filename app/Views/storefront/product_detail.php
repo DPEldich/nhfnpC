@@ -35,23 +35,37 @@ $path = 'product.php?' . http_build_query(['slug' => $product['slug'], 'sku' => 
                     <?php if ($flash): ?><p class="detail-flash">Flash Sale · Còn <?= e($flash['remaining']) ?> suất<?= $flash['max_per_user'] ? ' · Tối đa ' . e($flash['max_per_user']) . '/khách' : '' ?></p><?php endif; ?>
                     <p class="detail-price price"><?= e(format_vnd($displayPrice)) ?>
                         <?php if ($displayPrice < $option['price']): ?><del><?= e(format_vnd($option['price'])) ?></del><?php endif; ?></p>
-                    <p class="sku-meta"><span class="stock <?= $option['available'] ? 'in-stock' : '' ?>"><?= e($option['available'] ? 'Còn ' . $option['available'] . ($option['components'] ? ' bộ có thể ráp' : ' sản phẩm') : 'Hết hàng') ?></span>
-                        <span>SKU <?= e($option['sku']) ?></span></p>
+                    <p class="sku-meta">
+                        <?php if (!empty($option['is_showroom'])): ?>
+                            <span class="stock is-showroom">Chỉ trưng bày tại showroom</span>
+                        <?php else: ?>
+                            <span class="stock <?= $option['available'] ? 'in-stock' : '' ?>"><?= e($option['available'] ? 'Còn ' . $option['available'] . ($option['components'] ? ' bộ có thể ráp' : ' sản phẩm') : 'Hết hàng') ?></span>
+                        <?php endif; ?>
+                        <span>SKU <?= e($option['sku']) ?></span>
+                    </p>
+                    <?php if (!empty($option['is_showroom'])): ?><p class="detail-showroom-note"><?= e(\App\Services\PcGamingCurator::showroomNotice()) ?></p><?php endif; ?>
                 </div><?php endforeach; ?>
             </div>
-            <h2 class="option-title">Chọn phiên bản</h2>
-            <div class="sku-options">
+            <?php $isGroupPicker = count($options) > 1 && ($product['product_type'] ?? '') === 'prebuilt_pc'; ?>
+            <h2 class="option-title"><?= e($isGroupPicker ? 'Chọn cấu hình (' . count($options) . ' phiên bản)' : 'Chọn phiên bản') ?></h2>
+            <div class="sku-options<?= count($options) > 4 ? ' is-scrollable' : '' ?>">
                 <?php foreach ($options as $option):
                     $displayPrice = $option['effective_price'] ?? ($option['sale_price'] ?? $option['price']);
                     $flash = $option['flash_sale'] ?? null;
                     $maxQty = $option['available'];
                     if ($flash) $maxQty = min($maxQty, $flash['remaining'], $flash['max_per_user'] ?? $maxQty);
+                    $optionStatus = !empty($option['is_showroom'])
+                        ? $option['showroom_badge']
+                        : ($option['available'] ? ('Sẵn ' . $option['available'] . ($option['components'] ? ' bộ' : '')) : 'Tạm hết');
                 ?>
                     <a class="apple-option-card sku-option" data-sku="<?= e($option['sku']) ?>" data-id="<?= e($option['id']) ?>"
-                       data-available="<?= e($option['available']) ?>" data-max="<?= e(max(1, $maxQty)) ?>" data-image="<?= e(asset($option['image_url'])) ?>" data-alt="<?= e($product['name'] . ' — ' . $option['variant_name']) ?>"
+                       data-available="<?= e($option['available']) ?>" data-max="<?= e(max(1, $maxQty)) ?>" data-showroom="<?= e(!empty($option['is_showroom']) ? '1' : '0') ?>" data-image="<?= e(asset($option['image_url'])) ?>" data-alt="<?= e($product['name'] . ' — ' . $option['variant_name']) ?>"
                        aria-current="<?= e($selected['id'] === $option['id'] ? 'true' : 'false') ?>"
                        href="<?= e(url('product.php?' . http_build_query(['slug' => $product['slug'], 'sku' => $option['sku']]))) ?>">
-                        <span><?= e($option['variant_name']) ?><?php if ($flash): ?> <small class="sale-chip">Flash Sale</small><?php endif; ?></span>
+                        <span class="sku-option-main">
+                            <span class="sku-option-title"><?= e($option['variant_name']) ?><?php if ($flash): ?> <small class="sale-chip">Flash Sale</small><?php endif; ?></span>
+                            <small class="sku-option-sub"><?= e($option['sku'] . ' · ' . $optionStatus) ?></small>
+                        </span>
                         <strong class="price"><?= e(format_vnd($displayPrice)) ?></strong>
                     </a>
                 <?php endforeach; ?>
@@ -69,7 +83,7 @@ $path = 'product.php?' . http_build_query(['slug' => $product['slug'], 'sku' => 
                     <input type="number" id="bag-qty" name="qty" value="1" min="1" max="<?= e(max(1, $selMax)) ?>" inputmode="numeric" aria-label="Số lượng" <?= $selected['available'] ? '' : 'disabled' ?>>
                     <button type="button" class="qty-step" data-step="1" aria-label="Tăng số lượng" <?= $selected['available'] ? '' : 'disabled' ?>>+</button>
                 </div>
-                <button class="btn-apple" id="bag-add" <?= $selected['available'] ? '' : 'disabled' ?>>Thêm vào giỏ hàng</button>
+                <button class="btn-apple" id="bag-add" <?= $selected['available'] ? '' : 'disabled' ?>><?= e(!empty($selected['is_showroom']) ? 'Chỉ trưng bày tại showroom' : ($selected['available'] ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng')) ?></button>
             </form>
         </div>
     </section>

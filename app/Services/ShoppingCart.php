@@ -49,6 +49,9 @@ final class ShoppingCart
                 $this->catalog[$variant['sku']] = $variant + [
                     'name' => $product['name'], 'slug' => $product['slug'],
                     'product_type' => $product['product_type'],
+                    'brand' => $product['brand'] ?? '',
+                    'brand_slug' => $product['brand_slug'] ?? '',
+                    'is_showroom' => PcGamingCurator::isShowroomOnly($product, $variant),
                     'warranty_months' => $product['warranty_months'],
                 ];
                 $this->skuToId[$variant['sku']] = $variant['id'];
@@ -89,6 +92,9 @@ final class ShoppingCart
         foreach ($quantities as $sku => $qty) {
             $v = $this->catalog[$sku] ?? null;
             if (!$v || $qty < 1) throw new DomainException('Phiên bản không còn khả dụng.');
+            if (!empty($v['is_showroom'])) {
+                throw new DomainException('SKU ' . $sku . ' chỉ trưng bày tại showroom, chưa hỗ trợ đặt mua online.');
+            }
             $sale = $this->sale($v);
             if ($sale && $qty > $sale['remaining']) {
                 throw new DomainException('Số lượng vượt hạn mức Flash Sale còn lại.');

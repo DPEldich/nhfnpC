@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Core\Database;
+use App\Services\PcGamingCurator;
 
 final class ProductModel
 {
@@ -22,7 +23,7 @@ final class ProductModel
     {
         $where = $onlyActive ? 'WHERE p.deleted_at IS NULL AND p.is_active = 1' : 'WHERE p.deleted_at IS NULL';
         $rawProducts = Database::fetchAll(
-            "SELECT p.*, b.name AS brand
+            "SELECT p.*, b.name AS brand, b.slug AS brand_slug
              FROM products p
              JOIN brands b ON b.id = p.brand_id
              {$where}
@@ -37,12 +38,34 @@ final class ProductModel
             return null;
         }
         $row = Database::fetchOne(
-            'SELECT p.*, b.name AS brand
+            'SELECT p.*, b.name AS brand, b.slug AS brand_slug
              FROM products p
              JOIN brands b ON b.id = p.brand_id
              WHERE p.slug = ? AND p.deleted_at IS NULL
              LIMIT 1',
             [$slug]
+        );
+        if (!$row) {
+            return null;
+        }
+        $hydrated = self::hydrateProducts([$row]);
+        return $hydrated ? reset($hydrated) : null;
+    }
+
+    public static function findBySku(string $sku): ?array
+    {
+        $sku = trim($sku);
+        if ($sku === '') {
+            return null;
+        }
+        $row = Database::fetchOne(
+            'SELECT p.*, b.name AS brand, b.slug AS brand_slug
+             FROM product_variants pv
+             JOIN products p ON p.id = pv.product_id
+             JOIN brands b ON b.id = p.brand_id
+             WHERE pv.sku = ? AND p.deleted_at IS NULL AND p.is_active = 1 AND pv.is_active = 1
+             LIMIT 1',
+            [$sku]
         );
         if (!$row) {
             return null;
@@ -163,6 +186,21 @@ final class ProductModel
             if (!isset($p['default_variant']) && $p['variants']) {
                 $p['default_variant'] = $p['variants'][0];
             }
+            $activeVariants = array_values(array_filter($p['variants'], static fn ($v) => !empty($v['is_active'])));
+            $p['active_variant_count'] = count($activeVariants);
+            $minVariant = null;
+            foreach ($activeVariants as $v) {
+                if (
+                    $minVariant === null
+                    || $v['effective_price'] < $minVariant['effective_price']
+                    || ($v['effective_price'] === $minVariant['effective_price'] && ($v['is_default'] > $minVariant['is_default'] || ($v['is_default'] === $minVariant['is_default'] && $v['id'] < $minVariant['id'])))
+                ) {
+                    $minVariant = $v;
+                }
+            }
+            $p['min_effective_variant'] = $minVariant ?? ($p['default_variant'] ?? null);
+            $p['min_effective_price'] = $p['min_effective_variant']['effective_price'] ?? 0;
+            $p['is_showroom'] = PcGamingCurator::isShowroomOnly($p, $p['min_effective_variant'] ?? []);
         }
         unset($p);
 
@@ -189,7 +227,7 @@ final class ProductModel
         $inP = implode(',', array_fill(0, count($pidList), '?'));
         $compProducts = [];
         foreach (Database::fetchAll(
-            "SELECT p.*, b.name AS brand FROM products p JOIN brands b ON b.id = p.brand_id WHERE p.id IN ({$inP}) AND p.deleted_at IS NULL",
+            "SELECT p.*, b.name AS brand, b.slug AS brand_slug FROM products p JOIN brands b ON b.id = p.brand_id WHERE p.id IN ({$inP}) AND p.deleted_at IS NULL",
             $pidList
         ) as $r) {
             $compProducts[(int) $r['id']] = self::normalizeProduct($r) + ['attributes' => []];
@@ -243,84 +281,98 @@ final class ProductModel
     }
 
     /**
-     * Bounded SQL-backed quick search with Vietnamese accented/unaccented (including đ/d) AND matching.
+     * Build per-variant token conditions so combined search terms match the same active variant.
      */
-    public static function searchQuick(string $query, int $limit = 20): array
+    private static function variantSearchConditions(string $query, array &$params): array
     {
         $tokens = self::searchTokens($query);
         if (!$tokens) {
             return [];
         }
-        $limit = max(1, min(50, $limit));
-        $where = [
-            'p.deleted_at IS NULL',
-            'p.is_active = 1',
-            'EXISTS (SELECT 1 FROM product_variants pv_a WHERE pv_a.product_id = p.id AND pv_a.is_active = 1)',
-        ];
-        $params = [];
+        $haystack = "REPLACE(REPLACE(CONCAT_WS(' ', p.name, b.name, COALESCE(pv.variant_name, ''), pv.sku, REPLACE(COALESCE(pv.variant_name, ''), '-', ' ')), 'đ', 'd'), 'Đ', 'd') COLLATE utf8mb4_unicode_ci";
+        $conds = [];
         foreach ($tokens as $token) {
-            $like = self::escapeLike($token);
-            $where[] = "(
-                REPLACE(REPLACE(CONCAT_WS(' ', p.name, b.name), 'đ', 'd'), 'Đ', 'd') COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '\\\\'
-                OR EXISTS (
-                    SELECT 1 FROM product_variants pv_s
-                    WHERE pv_s.product_id = p.id AND pv_s.is_active = 1
-                      AND REPLACE(REPLACE(pv_s.sku, 'đ', 'd'), 'Đ', 'd') COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '\\\\'
-                )
-            )";
-            $params[] = $like;
-            $params[] = $like;
+            $conds[] = "{$haystack} LIKE ? ESCAPE '\\\\'";
+            $params[] = self::escapeLike($token);
         }
-        $rows = Database::fetchAll(
-            'SELECT p.id, p.slug, p.name
-             FROM products p
-             JOIN brands b ON b.id = p.brand_id
-             WHERE ' . implode(' AND ', $where) . "
-             ORDER BY p.is_featured DESC, p.id ASC
-             LIMIT {$limit}",
-            $params
-        );
-        if (!$rows) {
+        return $conds;
+    }
+
+    /**
+     * Bounded SQL-backed quick search with variant-level matching & exact SKU priority.
+     */
+    public static function searchQuick(string $query, int $limit = 20): array
+    {
+        $rawQuery = trim($query);
+        $limit = max(1, min(50, $limit));
+        $now = date('Y-m-d H:i:s');
+        $effectiveExpr = 'CASE WHEN fs_a.flash_price IS NOT NULL AND fs_a.flash_price < COALESCE(pv.sale_price, pv.price) THEN fs_a.flash_price ELSE COALESCE(pv.sale_price, pv.price) END';
+        $tokenParams = [];
+        $searchConds = self::variantSearchConditions($rawQuery, $tokenParams);
+        if (!$searchConds) {
             return [];
         }
+        $where = array_merge(['p.deleted_at IS NULL', 'p.is_active = 1'], $searchConds);
 
-        $pids = array_map(static fn ($r) => (int) $r['id'], $rows);
-        $inP = implode(',', array_fill(0, count($pids), '?'));
-        $variantRows = Database::fetchAll(
-            "SELECT * FROM product_variants
-             WHERE product_id IN ({$inP}) AND is_active = 1
-             ORDER BY is_default DESC, id ASC",
-            $pids
+        $rows = Database::fetchAll(
+            "SELECT * FROM (
+                SELECT p.id, p.slug, p.name, p.product_type, p.is_featured,
+                       b.slug AS brand_slug, b.name AS brand_name,
+                       pv.sku, pv.variant_name, pv.image_url, pv.is_default,
+                       ({$effectiveExpr}) AS effective_price,
+                       (fs_a.flash_price IS NOT NULL AND fs_a.flash_price < COALESCE(pv.sale_price, pv.price)) AS is_flash_sale,
+                       CASE WHEN LOWER(pv.sku) = LOWER(?) THEN 0 ELSE 1 END AS exact_sku_rank,
+                       COALESCE(pv_tot.total_variants, 1) AS total_variants,
+                       COUNT(*) OVER (PARTITION BY p.id) AS matching_variants,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY p.id
+                           ORDER BY CASE WHEN LOWER(pv.sku) = LOWER(?) THEN 0 ELSE 1 END ASC,
+                                    ({$effectiveExpr}) ASC, pv.is_default DESC, pv.id ASC
+                       ) AS rn
+                FROM products p
+                JOIN brands b ON b.id = p.brand_id
+                JOIN product_variants pv ON pv.product_id = p.id AND pv.is_active = 1
+                LEFT JOIN (
+                    SELECT product_id, COUNT(*) AS total_variants
+                    FROM product_variants
+                    WHERE is_active = 1
+                    GROUP BY product_id
+                ) pv_tot ON pv_tot.product_id = p.id
+                LEFT JOIN (
+                    SELECT fsi.variant_id, MIN(fsi.flash_price) AS flash_price
+                    FROM flash_sale_items fsi
+                    JOIN flash_sales fs ON fs.id = fsi.flash_sale_id
+                    WHERE fs.is_active = 1 AND fs.start_at <= ? AND ? < fs.end_at
+                      AND fsi.sold_count < fsi.quantity_limit
+                    GROUP BY fsi.variant_id
+                ) fs_a ON fs_a.variant_id = pv.id
+                WHERE " . implode(' AND ', $where) . "
+            ) ranked
+            WHERE ranked.rn = 1
+            ORDER BY ranked.exact_sku_rank ASC, ranked.is_featured DESC, ranked.effective_price ASC, ranked.id ASC
+            LIMIT {$limit}",
+            array_merge([$rawQuery, $rawQuery, $now, $now], $tokenParams)
         );
-        $defaultByProduct = [];
-        foreach ($variantRows as $vr) {
-            $pid = (int) $vr['product_id'];
-            if (!isset($defaultByProduct[$pid])) {
-                $defaultByProduct[$pid] = self::normalizeVariant($vr);
-            }
-        }
-        $vids = array_column($defaultByProduct, 'id');
-        $activeFlash = PromotionModel::activeFlashPrices($vids);
 
         $items = [];
         foreach ($rows as $row) {
-            $pid = (int) $row['id'];
-            $v = $defaultByProduct[$pid] ?? null;
-            if (!$v) {
-                continue;
-            }
-            $regular = $v['sale_price'] ?? $v['price'];
-            $flash = $activeFlash[$v['id']] ?? null;
-            if ($flash && $flash['flash_price'] >= $regular) {
-                $flash = null;
-            }
             $items[] = [
-                'id' => $pid,
+                'id' => (int) $row['id'],
                 'slug' => $row['slug'],
+                'sku' => $row['sku'],
                 'name' => $row['name'],
-                'image_url' => $v['image_url'],
-                'price' => $flash ? $flash['flash_price'] : $regular,
-                'is_flash_sale' => $flash !== null,
+                'product_type' => $row['product_type'],
+                'brand' => $row['brand_slug'],
+                'brand_name' => $row['brand_name'],
+                'image_url' => $row['image_url'],
+                'price' => self::num($row['effective_price']),
+                'is_flash_sale' => (bool) $row['is_flash_sale'],
+                'matching_variants' => (int) $row['matching_variants'],
+                'total_variants' => (int) $row['total_variants'],
+                'is_showroom' => PcGamingCurator::isShowroomOnly(
+                    ['brand_slug' => $row['brand_slug'], 'brand' => $row['brand_name']],
+                    ['sku' => $row['sku']]
+                ),
             ];
         }
         return $items;
@@ -365,6 +417,12 @@ final class ProductModel
             JOIN categories c ON c.id = p.category_id
             JOIN product_variants pv ON pv.product_id = p.id AND pv.is_active = 1
             LEFT JOIN (
+                SELECT product_id, COUNT(*) AS total_variants
+                FROM product_variants
+                WHERE is_active = 1
+                GROUP BY product_id
+            ) pv_tot ON pv_tot.product_id = p.id
+            LEFT JOIN (
                 SELECT fsi.variant_id, MIN(fsi.flash_price) AS flash_price
                 FROM flash_sale_items fsi
                 JOIN flash_sales fs ON fs.id = fsi.flash_sale_id
@@ -389,10 +447,8 @@ final class ProductModel
             $whereParams[] = $brandSlug;
         }
 
-        foreach (self::searchTokens((string) ($filters['q'] ?? '')) as $token) {
-            $where[] = "REPLACE(REPLACE(p.name, 'đ', 'd'), 'Đ', 'd') COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '\\\\'";
-            $whereParams[] = self::escapeLike($token);
-        }
+        $rawQuery = trim((string) ($filters['q'] ?? ''));
+        array_push($where, ...self::variantSearchConditions($rawQuery, $whereParams));
 
         if ($filters['min_price'] !== null) {
             $where[] = "({$effectiveExpr}) >= ?";
@@ -460,26 +516,38 @@ final class ProductModel
         $orderBy = match ($sort) {
             'price_asc' => 'ranked.effective_price ASC, ranked.created_at DESC, ranked.id DESC',
             'price_desc' => 'ranked.effective_price DESC, ranked.created_at DESC, ranked.id DESC',
-            default => 'ranked.created_at DESC, ranked.id DESC',
+            default => $rawQuery !== ''
+                ? 'ranked.exact_sku_rank ASC, ranked.created_at DESC, ranked.id DESC'
+                : 'ranked.created_at DESC, ranked.id DESC',
         };
+        $selectParams = $rawQuery !== ''
+            ? array_merge([$rawQuery, $rawQuery], $allParams)
+            : $allParams;
+        $skuRankExpr = $rawQuery !== '' ? 'CASE WHEN LOWER(pv.sku) = LOWER(?) THEN 0 ELSE 1 END' : '1';
+        $skuRowOrder = $rawQuery !== ''
+            ? "CASE WHEN LOWER(pv.sku) = LOWER(?) THEN 0 ELSE 1 END ASC, ({$effectiveExpr}) ASC, pv.is_default DESC, pv.id ASC"
+            : "({$effectiveExpr}) ASC, pv.is_default DESC, pv.id ASC";
 
         $pageRows = Database::fetchAll(
             "SELECT * FROM (
-                SELECT p.id, p.name, p.slug, p.category_id, p.created_at,
+                SELECT p.id, p.name, p.slug, p.product_type, p.category_id, p.created_at,
                        b.slug AS brand_slug, b.name AS brand_name,
                        c.slug AS category_slug, c.parent_id AS category_parent_id,
-                       pv.id AS variant_id, pv.sku, pv.is_default, pv.image_url,
+                       pv.id AS variant_id, pv.sku, pv.variant_name, pv.is_default, pv.image_url,
                        pv.price AS list_price,
                        ({$effectiveExpr}) AS effective_price,
                        (fs_a.flash_price IS NOT NULL AND fs_a.flash_price < COALESCE(pv.sale_price, pv.price)) AS is_flash_sale,
-                       ROW_NUMBER() OVER (PARTITION BY p.id ORDER BY pv.is_default DESC, pv.id ASC) AS rn
+                       ({$skuRankExpr}) AS exact_sku_rank,
+                       COALESCE(pv_tot.total_variants, 1) AS total_variants,
+                       COUNT(*) OVER (PARTITION BY p.id) AS matching_variants,
+                       ROW_NUMBER() OVER (PARTITION BY p.id ORDER BY {$skuRowOrder}) AS rn
                 {$fromSql}
                 {$whereSql}
              ) ranked
              WHERE ranked.rn = 1
              ORDER BY {$orderBy}
              LIMIT {$perPage} OFFSET {$offset}",
-            $allParams
+            $selectParams
         );
 
         $items = [];
@@ -491,6 +559,7 @@ final class ProductModel
             $variant = [
                 'id' => (int) $row['variant_id'],
                 'sku' => $row['sku'],
+                'variant_name' => $row['variant_name'],
                 'is_default' => (int) $row['is_default'],
                 'price' => $effectivePrice,
                 'original_price' => ($isFlash && $listPrice > $effectivePrice) ? $listPrice : null,
@@ -501,11 +570,18 @@ final class ProductModel
                 'id' => (int) $row['id'],
                 'name' => $row['name'],
                 'slug' => $row['slug'],
+                'product_type' => $row['product_type'],
                 'brand' => $row['brand_slug'],
                 'brand_name' => $row['brand_name'],
                 'category' => $row['category_slug'],
                 'parent' => $parentId !== null ? ($categoriesById[$parentId]['slug'] ?? null) : null,
                 'created_at' => (string) $row['created_at'],
+                'matching_variants' => (int) $row['matching_variants'],
+                'total_variants' => (int) $row['total_variants'],
+                'is_showroom' => PcGamingCurator::isShowroomOnly(
+                    ['brand_slug' => $row['brand_slug'], 'brand' => $row['brand_name']],
+                    $variant
+                ),
                 'variant' => $variant,
             ];
         }

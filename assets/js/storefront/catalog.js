@@ -140,6 +140,12 @@
       if (/\.(jpe?g)$/i.test(item.variant.image_url)) img.dataset.opaque = '1';
       const brandNode = card.querySelector('.product-brand');
       brandNode.textContent = item.brand_name || item.brand;
+      if (item.is_showroom) {
+        const srTag = document.createElement('span');
+        srTag.className = 'showroom-chip';
+        srTag.textContent = 'Showroom';
+        brandNode.append(' ', srTag);
+      }
       if (item.variant.is_flash_sale) {
         const tag = document.createElement('span');
         tag.className = 'sale-chip';
@@ -147,8 +153,24 @@
         brandNode.append(' ', tag);
       }
       card.querySelector('strong').textContent = item.name;
+      const isPc = item.product_type === 'prebuilt_pc';
+      const totalVar = Number(item.total_variants) || 1;
+      const matchVar = Number(item.matching_variants) || 1;
+      const metaNode = card.querySelector('.product-card-meta');
+      if (metaNode) {
+        if (isPc) {
+          metaNode.hidden = false;
+          metaNode.textContent = matchVar < totalVar
+            ? `${matchVar}/${totalVar} cấu hình phù hợp`
+            : `${totalVar} cấu hình`;
+        } else {
+          metaNode.hidden = true;
+          metaNode.textContent = '';
+        }
+      }
       const priceEl = card.querySelector('.price');
-      priceEl.textContent = formatVnd(item.variant.price);
+      const pricePrefix = (isPc && matchVar > 1) ? 'Từ ' : '';
+      priceEl.textContent = pricePrefix + formatVnd(item.variant.price);
       if (item.variant.is_flash_sale && Number(item.variant.original_price) > Number(item.variant.price)) {
         const del = document.createElement('del');
         del.textContent = formatVnd(item.variant.original_price);
@@ -164,16 +186,39 @@
     const nav = document.createElement('nav');
     nav.className = 'pager';
     nav.setAttribute('aria-label', 'Phân trang');
-    for (let page = 1; page <= meta.totalPages; page++) {
+    const makePageLink = (pageNum, label, isCurrent = false) => {
       const link = document.createElement('a');
       link.className = 'icon-btn';
-      link.textContent = String(page);
+      link.textContent = label;
       const params = new URLSearchParams(current);
-      set(params, 'page', page > 1 ? String(page) : '');
+      set(params, 'page', pageNum > 1 ? String(pageNum) : '');
       link.href = href(params);
-      if (page === meta.page) link.setAttribute('aria-current', 'page');
-      nav.append(link);
+      if (isCurrent) link.setAttribute('aria-current', 'page');
+      return link;
+    };
+    const makeEllipsis = () => {
+      const span = document.createElement('span');
+      span.className = 'pager-ellipsis';
+      span.textContent = '…';
+      span.setAttribute('aria-hidden', 'true');
+      span.style.cssText = 'padding:0 6px;color:var(--text-secondary);align-self:center;font-weight:600';
+      return span;
+    };
+    const total = meta.totalPages;
+    const cur = meta.page;
+    if (cur > 1) nav.append(makePageLink(cur - 1, '‹'));
+    const picks = new Set([1, total]);
+    for (let p = Math.max(1, cur - 1); p <= Math.min(total, cur + 1); p++) picks.add(p);
+    if (cur <= 3) [2, 3, 4].forEach((p) => p <= total && picks.add(p));
+    if (cur >= total - 2) [total - 1, total - 2, total - 3].forEach((p) => p >= 1 && picks.add(p));
+    const sorted = [...picks].sort((a, b) => a - b);
+    let prev = 0;
+    for (const p of sorted) {
+      if (prev && p - prev > 1) nav.append(makeEllipsis());
+      nav.append(makePageLink(p, String(p), p === cur));
+      prev = p;
     }
+    if (cur < total) nav.append(makePageLink(cur + 1, '›'));
     pages.append(nav);
   }
   async function refresh() {

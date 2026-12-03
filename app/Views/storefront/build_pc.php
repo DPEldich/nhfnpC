@@ -30,7 +30,22 @@
         </section>
     </div>
     <div class="modal fade" id="componentPickerModal" tabindex="-1" aria-labelledby="picker-title">
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg"><div class="modal-content">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl picker-dialog"><div class="modal-content">
             <div class="modal-header"><h2 id="picker-title">Chọn linh kiện</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
-            <div class="modal-body" id="picker-items"></div></div></div></div>
+            <div class="picker-topbar">
+                <div class="picker-search-wrap">
+                    <label class="visually-hidden" for="picker-search">Tìm linh kiện theo tên, phiên bản hoặc mã SKU</label>
+                    <input id="picker-search" type="search" class="form-control" placeholder="Tìm theo tên, phiên bản hoặc mã SKU..." autocomplete="off">
+                    <button type="button" id="picker-search-clear" class="picker-search-clear" aria-label="Xóa từ khóa tìm kiếm" hidden>×</button>
+                </div>
+                <div class="picker-toolbar-actions">
+                    <button type="button" id="picker-filter-toggle" class="soft-button picker-filter-toggle" aria-expanded="false" aria-controls="picker-filters">Bộ lọc</button>
+                    <p id="picker-count" class="picker-count" aria-live="polite"></p>
+                    <button type="button" id="picker-clear" class="soft-button" disabled>Xóa bộ lọc</button>
+                </div>
+            </div>
+            <div class="modal-body picker-body">
+                <aside id="picker-filters" class="picker-filters" aria-label="Bộ lọc linh kiện"></aside>
+                <div class="picker-results-pane" id="picker-results-pane"><div id="picker-items"></div></div>
+            </div></div></div></div>
 </section>

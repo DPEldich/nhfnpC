@@ -66,6 +66,7 @@
                 <span class="product-photo"><img src="" alt="" loading="lazy"></span>
                 <span class="product-brand"></span>
                 <strong></strong>
+                <span class="product-card-meta" hidden></span>
                 <span class="price"></span>
                 <span class="open-mark"><?php View::partial('icon', ['name' => 'arrow-up-right']); ?></span>
             </a>

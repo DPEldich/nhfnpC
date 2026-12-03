@@ -11,7 +11,7 @@ final class StorefrontContext
     {
         $customer = BuyerAuth::current();
         return [
-            'categories' => CategoryModel::tree(),
+            'categories' => PcCatalogMenu::enrich(CategoryModel::tree()),
             'customer' => $customer,
             'bagCount' => ShoppingCart::count($customer),
         ];

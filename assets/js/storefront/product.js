@@ -17,12 +17,19 @@
     photo.alt = alt;
     thumbnails.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.photo === src)));
   }
+  const addBtn = document.querySelector('#bag-add');
+  const scroller = document.querySelector('.sku-options.is-scrollable');
   function choose(option) {
     const out = Number(option.dataset.available) < 1;
     for (const link of options) link.setAttribute('aria-current', String(link === option));
     for (const panel of document.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== option.dataset.sku;
     document.querySelector('#bag-sku').value = option.dataset.sku;
-    document.querySelector('#bag-add').disabled = out;
+    if (addBtn) {
+      addBtn.disabled = out;
+      addBtn.textContent = option.dataset.showroom === '1'
+        ? 'Chỉ trưng bày tại showroom'
+        : (out ? 'Tạm hết hàng' : 'Thêm vào giỏ hàng');
+    }
     if (qtyInput) {
       qtyInput.disabled = out;
       qtyInput.max = String(Math.max(1, Number(option.dataset.max) || 1));
@@ -41,6 +48,10 @@
       url.hash = form.closest('section').id;
       form.action = url;
     }
+  }
+  const activeOption = scroller?.querySelector('.sku-option[aria-current="true"]');
+  if (scroller && activeOption) {
+    scroller.scrollTop = Math.max(0, activeOption.offsetTop - scroller.offsetTop - (scroller.clientHeight - activeOption.clientHeight) / 2);
   }
   qtySteps.forEach(btn => btn.addEventListener('click', () => {
     if (!qtyInput || qtyInput.disabled) return;
