@@ -1,133 +1,65 @@
-// Compare effective SKU attributes (including multi-valued EAV support lists).
-function checkBuild(parts, items) {
-  const issues = [];
-  const report = (level, message) => {
-    if (!issues.some(issue => issue.message === message)) issues.push({ level, message });
-  };
-  const groups = {};
-  let unavailableCount = 0;
-  Object.entries(items).forEach(([id, qty]) => {
-    const part = parts[id];
-    if (!part) {
-      unavailableCount++;
-      return;
-    }
-    (groups[part.slot] ??= []).push({ part, qty });
-  });
-  const single = slot => groups[slot]?.[0]?.part;
-  const cpu = single('cpu'), board = single('mainboard'), gpu = single('vga');
-  const cooler = single('cooler'), box = single('case'), psu = single('psu');
-  const values = (part, key) => part?.specs[key]?.values || [];
-  const number = (part, key) => {
-    const v = values(part, key)[0];
-    return v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
-  };
-  const missing = () => report('warning', 'Một số linh kiện thiếu thông số để đối chiếu.');
-  function supports(a, keyA, b, keyB, label) {
-    if (!a || !b) return;
-    const selected = values(a, keyA)[0], supported = values(b, keyB);
-    if (!selected || !supported.length) return missing();
-    if (!supported.includes(selected)) report('danger', label + ' (' + selected + ' / ' + supported.join(', ') + ').');
-  }
-  function limit(actual, maximum, label, unit = '') {
-    if (actual === null || maximum === null) return missing();
-    if (actual > maximum) report('danger', label + ' (' + actual + unit + ' > ' + maximum + unit + ').');
-  }
-  supports(cpu, 'socket', board, 'socket', 'Socket CPU và bo mạch chủ khác nhau');
-  supports(cpu, 'socket', cooler, 'supported_socket', 'Tản nhiệt không hỗ trợ socket CPU');
-  supports(board, 'form_factor', box, 'supported_form_factor', 'Vỏ máy không hỗ trợ kích cỡ bo mạch chủ');
-  if (gpu && box) limit(number(gpu, 'gpu_length_mm'), number(box, 'gpu_max_length_mm'), 'Card đồ họa quá dài', ' mm');
-  if (cooler && box) limit(number(cooler, 'cooler_height_mm'), number(box, 'cooler_max_height_mm'), 'Tản nhiệt quá cao', ' mm');
-
-  const kits = groups.ram || [];
-  for (const { part } of kits) {
-    supports(part, 'ram_type', board, 'ram_type', 'Chuẩn RAM không khớp bo mạch chủ');
-    const base = { DDR4: 3200, DDR5: 4800 }[values(part, 'ram_type')[0]];
-    const speed = number(part, 'ram_speed_mt_s');
-    if (!base || speed === null) missing();
-    else if (speed > base) report('warning', 'RAM ' + speed + ' MT/s cần bật XMP/EXPO và kiểm tra QVL của bo mạch.');
-  }
-  if (kits.length && board) {
-    function sumKits(key) {
-      if (kits.some(({ part }) => number(part, key) === null)) return null;
-      return kits.reduce((sum, { part, qty }) => sum + number(part, key) * qty, 0);
-    }
-    limit(sumKits('ram_modules_per_kit'), number(board, 'ram_slots'), 'Vượt số khe RAM');
-    limit(sumKits('ram_capacity_gb'), number(board, 'ram_max_gb'), 'Vượt dung lượng RAM tối đa', ' GB');
-  }
-  const drives = groups.ssd || [];
-  if (board && drives.length) {
-    let count = 0;
-    for (const { part, qty } of drives) {
-      const interfaces = values(part, 'storage_interface');
-      if (!interfaces.length) missing();
-      if (!interfaces.some(value => /M\.?2/i.test(value))) continue;
-      count += qty;
-      if (!values(board, 'm2_interface').length || !values(board, 'm2_lengths').length ||
-          !values(board, 'm2_lane_sharing').length || !values(part, 'storage_length_mm').length) {
-        report('warning', 'Cần đối chiếu giao tiếp, chiều dài ổ M.2 và các khe chia sẻ lane PCIe trong tài liệu bo mạch.');
-      }
-    }
-    if (count) limit(count, number(board, 'm2_slots'), 'Vượt số khe M.2');
-  }
-  if (cpu && board && values(board, 'bios_update_required').some(v => /^(1|true|yes)$/i.test(v)))
-    report('warning', 'Cần cập nhật BIOS cho CPU đã chọn.');
-  if (gpu && cooler && values(cooler, 'cooler_type').some(v => /aio|liquid|nước/i.test(v)))
-    report('warning', 'Kiểm tra khoảng trống VGA sau khi lắp radiator.');
-  const cpuW = number(cpu, 'tdp_watt'), gpuW = number(gpu, 'tdp_watt'), watts = number(psu, 'psu_wattage');
-  const tdp = cpuW !== null && gpuW !== null ? cpuW + gpuW : null;
-  if ((cpu && cpuW === null) || (gpu && gpuW === null) || (psu && watts === null)) missing();
-  if (tdp !== null && watts !== null && watts < tdp + 150)
-    report('warning', 'Nguồn ' + watts + ' W thấp hơn mức dự phòng ' + (tdp + 150) + ' W.');
-  if (unavailableCount > 0)
-    report('warning', 'Cấu hình có ' + unavailableCount + ' linh kiện ngừng bán hoặc không còn trong danh mục hiện tại. Dùng “In báo giá” để xem đầy đủ chi tiết đã lưu.');
-  const knownParts = [];
-  if (cpu && cpuW !== null) knownParts.push({ label: 'CPU', w: cpuW });
-  if (gpu && gpuW !== null) knownParts.push({ label: 'GPU', w: gpuW });
-  const unknownPower = Boolean((cpu && cpuW === null) || (gpu && gpuW === null));
-  const knownSum = knownParts.reduce((s, p) => s + p.w, 0);
-  const leftText = !cpu && !gpu ? '— W'
-    : unknownPower && !knownParts.length ? 'Chưa rõ TDP'
-    : unknownPower ? knownParts[0].label + ' ' + knownSum + ' W (thiếu thông số)'
-    : knownParts.length === 1 ? knownParts[0].label + ' ' + knownParts[0].w + ' W'
-    : knownSum + ' W';
-  const rightText = !psu ? 'Chưa chọn nguồn' : watts === null ? 'Chưa rõ công suất nguồn' : watts + ' W';
-  const meterTdp = !unknownPower && knownParts.length ? knownSum : null;
-  const complete = [cpu, board, kits.length, gpu, cooler, box, psu].every(Boolean);
-  const level = issues.some(i => i.level === 'danger') ? 'danger' : issues.length ? 'warning' : complete ? 'success' : 'pending';
-  return { level, issues, tdp, watts, meterTdp, powerText: leftText + ' / ' + rightText };
-}
-
 (() => {
   const root = document.getElementById('studio-app');
   if (!root) return;
+  const compat = globalThis.BuildCompat;
+  if (!compat) return;
+
   const config = JSON.parse(root.dataset.studio);
   const { parts, multiple, saved } = config;
   const el = id => document.getElementById(id);
   const picker = el('componentPickerModal');
-  const nameField = el('build-name'), select = el('saved-build'), notice = el('build-notice');
-  const printBtn = el('print-build'), quotePrompt = el('quote-save-prompt');
-  const money = value => new Intl.NumberFormat('vi-VN').format(value) + ' ₫';
-  const labels = { danger: 'Có xung đột', warning: 'Cần xác minh', success: 'Tương thích', pending: 'Chờ chọn linh kiện' };
-  let items = {}, current = null, activeSlot = '', busy = false, dirty = false;
+  const pickerDialog = picker.querySelector('.picker-dialog');
+  const compatDetails = el('compatibility');
+  const compatList = el('compat-list');
+  const nameField = el('build-name');
+  const select = el('saved-build');
+  const notice = el('build-notice');
+  const printBtn = el('print-build');
+  const quotePrompt = el('quote-save-prompt');
+  const conflictBox = el('cta-conflict');
+  const conflictText = el('cta-conflict-text');
+  const conflictLink = el('cta-conflict-link');
+
+  const money = compat.formatMoney;
+  const labels = {
+    danger: 'Có xung đột',
+    warning: 'Cần xác minh',
+    success: 'Tương thích',
+    pending: 'Chờ chọn linh kiện',
+  };
+  const slotLabels = Object.create(null);
+  root.querySelectorAll('[data-slot]').forEach(row => {
+    slotLabels[row.dataset.slot] = row.querySelector('h3')?.textContent?.trim() || row.dataset.slot;
+  });
+
+  const mobileQuery = matchMedia('(max-width: 760px)');
+  let items = {};
+  let current = null;
+  let activeSlot = '';
+  let busy = false;
+  let dirty = false;
+
   function sameItems(a, b) {
     const keysA = Object.keys(a || {});
     const keysB = Object.keys(b || {});
     if (keysA.length !== keysB.length) return false;
     return keysA.every(key => Number(a[key]) === Number(b[key]));
   }
+
   function isDraftDirty() {
     if (!current) {
       return nameField.value !== 'Cấu hình của tôi' || Object.keys(items).length > 0;
     }
     return nameField.value !== String(current.name ?? '') || !sameItems(items, current.items);
   }
+
   function node(tag, text, className) {
     const element = document.createElement(tag);
     if (text != null) element.textContent = text;
     if (className) element.className = className;
     return element;
   }
+
   function button(label, action, accessible = label, cls = 'soft-button') {
     const b = node('button', label, cls);
     b.type = 'button';
@@ -135,6 +67,7 @@ function checkBuild(parts, items) {
     b.addEventListener('click', action);
     return b;
   }
+
   function image(part) {
     const img = node('img');
     img.src = part.image;
@@ -142,9 +75,39 @@ function checkBuild(parts, items) {
     if (/\.(jpe?g)$/i.test(part.image)) img.dataset.opaque = '1';
     return img;
   }
+
+  function isVisibleControl(target) {
+    if (!(target instanceof HTMLElement) || !target.isConnected) return false;
+    if (target.closest('[hidden]')) return false;
+    const closedDetails = target.closest('details:not([open])');
+    if (closedDetails) {
+      const summary = closedDetails.querySelector(':scope > summary');
+      if (!summary || !summary.contains(target)) return false;
+    }
+    return target.getClientRects().length > 0;
+  }
+
+  function focusVisible(target, scrollBlock = 'nearest') {
+    if (!isVisibleControl(target)) return false;
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (scrollBlock) {
+      target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: scrollBlock });
+    }
+    target.focus({ preventScroll: Boolean(scrollBlock) });
+    return true;
+  }
+
+  function syncConflictLinkVisibility() {
+    if (!conflictLink) return;
+    const hasConflict = !conflictBox.hidden;
+    conflictLink.hidden = !hasConflict || (compatDetails.open && !mobileQuery.matches);
+  }
+
   function edit(part, qty) {
     if (!multiple.includes(part.slot)) {
-      for (const id of Object.keys(items)) if (parts[id]?.slot === part.slot) delete items[id];
+      for (const id of Object.keys(items)) {
+        if (parts[id]?.slot === part.slot) delete items[id];
+      }
     }
     if (qty > 0) items[part.id] = qty;
     else delete items[part.id];
@@ -152,34 +115,45 @@ function checkBuild(parts, items) {
     notice.textContent = '';
     render();
   }
+
   function renderRow(row) {
     const list = row.querySelector('.slot-selection');
     list.replaceChildren();
     const slot = row.dataset.slot;
-    const slotLabel = row.querySelector('h3').textContent;
+    const slotLabel = slotLabels[slot] || slot;
     const trigger = row.querySelector('.picker-trigger');
     let hasSelection = false;
+
     for (const [id, qty] of Object.entries(items)) {
       const part = parts[id];
       if (!part || part.slot !== slot) continue;
       hasSelection = true;
-      const line = node('div', null, 'selected-part'), info = node('div', null, 'part-info');
+      const line = node('div', null, 'selected-part');
+      line.dataset.variantId = String(part.id);
+      const info = node('div', null, 'part-info');
       info.append(node('strong', part.name), node('small', part.sku + ' · ' + money(part.price)));
       const controls = node('div', null, 'part-controls');
       if (multiple.includes(slot)) {
-        controls.append(button('−', () => edit(part, qty - 1), 'Giảm ' + part.sku), node('span', String(qty)));
+        const minus = button('−', () => edit(part, qty - 1), 'Giảm ' + part.sku);
+        minus.dataset.qtyStep = 'minus';
+        controls.append(minus, node('span', String(qty)));
         const plus = button('+', () => edit(part, qty + 1), 'Tăng ' + part.sku);
+        plus.dataset.qtyStep = 'plus';
         plus.disabled = qty >= 999;
         controls.append(plus);
-      } else controls.append(button('Bỏ', () => edit(part, 0), 'Bỏ ' + part.sku, 'soft-button danger-soft-button'));
+      } else {
+        controls.append(button('Bỏ', () => edit(part, 0), 'Bỏ ' + part.sku, 'soft-button danger-soft-button'));
+      }
       line.append(image(part), info, controls);
       list.append(line);
     }
+
     const actionLabel = !hasSelection ? 'Chọn' : multiple.includes(slot) ? '+ Thêm' : 'Đổi';
     const ariaVerb = !hasSelection ? 'Chọn ' : multiple.includes(slot) ? 'Thêm ' : 'Đổi ';
     trigger.textContent = actionLabel;
     trigger.setAttribute('aria-label', ariaVerb + slotLabel);
   }
+
   function renderManager() {
     const hasItems = Object.keys(items).length > 0;
     const canPrint = Boolean(current && hasItems && !dirty && !busy);
@@ -221,38 +195,70 @@ function checkBuild(parts, items) {
       }
     }
   }
+
   function render() {
     root.querySelectorAll('[data-slot]').forEach(renderRow);
     const entries = Object.entries(items);
     el('build-count').textContent = entries.reduce((sum, [, qty]) => sum + qty, 0);
     el('build-total').textContent = money(entries.reduce((sum, [id, qty]) => sum + (Number(parts[id]?.price) || 0) * qty, 0));
     renderManager();
-    const { level, issues, tdp, watts, meterTdp, powerText } = checkBuild(parts, items);
+
+    const { level, issues, tdp, watts, meterTdp, powerText } = compat.checkBuild(parts, items);
     el('compat-state').textContent = labels[level];
     el('compat-state').dataset.level = level;
-    el('compat-list').replaceChildren(...issues.map(issue => {
-      const li = node('li', issue.message);
+
+    compatList.replaceChildren(...issues.map(issue => {
+      const li = node('li', null, 'compat-issue-item');
       li.dataset.level = issue.level;
+      if (issue.ruleId) li.dataset.ruleId = issue.ruleId;
+      const row = node('div', null, 'compat-issue-row');
+      row.append(node('span', issue.message, 'compat-issue-text'));
+      if (issue.level === 'danger' && issue.ruleId) {
+        const fixBtn = button(
+          'Xem cách sửa',
+          () => openFixModal(issue.ruleId, fixBtn),
+          'Xem cách sửa: ' + issue.message,
+          'soft-button compat-fix-btn'
+        );
+        fixBtn.dataset.ruleId = issue.ruleId;
+        row.append(fixBtn);
+      }
+      li.append(row);
       return li;
     }));
-    const conflictEl = el('cta-conflict');
+
     const dangerIssues = issues.filter(i => i.level === 'danger');
     if (entries.length && dangerIssues.length) {
-      conflictEl.textContent = 'Xung đột: ' + dangerIssues.map(i => i.message).join(' ');
-      conflictEl.hidden = false;
+      conflictText.textContent = 'Xung đột (' + dangerIssues.length + '): ' + dangerIssues.map(i => i.message).join(' ');
+      conflictBox.hidden = false;
       el('cart-build').dataset.conflict = 'true';
     } else {
-      conflictEl.textContent = '';
-      conflictEl.hidden = true;
+      conflictText.textContent = '';
+      conflictBox.hidden = true;
       delete el('cart-build').dataset.conflict;
     }
+    syncConflictLinkVisibility();
+
     el('power-text').textContent = powerText;
     const meter = el('power-meter');
     meter.max = watts || 1;
     meter.value = meterTdp !== null && watts ? Math.min(meterTdp, watts) : 0;
     meter.dataset.level = tdp !== null && watts ? (watts >= tdp + 150 ? 'success' : 'warning') : 'pending';
   }
+
   const pickerBody = picker.querySelector('.picker-body');
+  const pickerTopbar = el('picker-topbar');
+  const fixHeader = el('picker-fix-header');
+  const fixFooter = el('picker-fix-footer');
+  const fixIssueMessage = el('fix-issue-message');
+  const fixIssueMeta = el('fix-issue-meta');
+  const fixDirectionsEl = el('fix-directions');
+  const fixLineWrap = el('fix-line-wrap');
+  const fixLineSelect = el('fix-line-select');
+  const fixTargetSummary = el('fix-target-summary');
+  const fixSwitchManual = el('fix-switch-manual');
+  const fixModalNotice = el('fix-modal-notice');
+
   const searchInput = el('picker-search');
   const searchClear = el('picker-search-clear');
   const filterToggle = el('picker-filter-toggle');
@@ -269,6 +275,21 @@ function checkBuild(parts, items) {
   let rangeHintEl = null;
   let mobileFiltersOpen = false;
 
+  let pickerMode = 'manual';
+  let pendingFixOpen = null;
+  let manualOpener = null;
+  let switchedFromFix = false;
+  const fixState = {
+    ruleId: '',
+    directionId: '',
+    lineId: '',
+    targetSlot: '',
+    opener: null,
+    pendingAction: '',
+    appliedSlot: '',
+    pendingReturnTarget: null,
+  };
+
   // NFD leaves đ/Đ intact, so fold them explicitly before stripping combining marks.
   function foldVi(value) {
     return String(value ?? '')
@@ -278,14 +299,17 @@ function checkBuild(parts, items) {
       .toLowerCase()
       .trim();
   }
+
   // Guard against false, 0, and '0' from serialized PHP spec flags.
   function isFilterable(flag) {
     return flag === true || flag === 1 || flag === '1' || String(flag).toLowerCase() === 'true';
   }
+
   function nonEmptyValues(spec) {
     if (!spec || !Array.isArray(spec.values)) return [];
     return spec.values.map(v => String(v ?? '').trim()).filter(v => v !== '');
   }
+
   function getSlotState(slot) {
     return (slotFilters[slot] ??= {
       query: '',
@@ -297,6 +321,7 @@ function checkBuild(parts, items) {
       specs: Object.create(null),
     });
   }
+
   function collectSlotFilterMeta(partsList) {
     const brandSet = new Set();
     const eavMap = Object.create(null);
@@ -343,6 +368,7 @@ function checkBuild(parts, items) {
       maxPrice,
     };
   }
+
   function evaluatePriceFilter(state) {
     const minRaw = state.minPrice.trim();
     const maxRaw = state.maxPrice.trim();
@@ -368,6 +394,7 @@ function checkBuild(parts, items) {
       minInvalid: false, maxInvalid: false, min: minVal, max: maxVal, hint: '',
     };
   }
+
   function matchesSlotFilters(part, state, priceState) {
     const foldedQuery = foldVi(state.query);
     if (foldedQuery !== '') {
@@ -398,6 +425,7 @@ function checkBuild(parts, items) {
 
     return true;
   }
+
   function buildCheckGroup(title, values, isChecked, onChange, unit = '') {
     const group = node('details', null, 'picker-filter-group');
     group.open = true;
@@ -419,6 +447,7 @@ function checkBuild(parts, items) {
     group.append(summary, list);
     return group;
   }
+
   function buildFilterSidebar(partsList, state) {
     filtersEl.replaceChildren();
     priceMinInput = null;
@@ -512,8 +541,9 @@ function checkBuild(parts, items) {
       ));
     }
   }
+
   function resetActiveFilters() {
-    if (!activeSlot) return;
+    if (pickerMode !== 'manual' || !activeSlot) return;
     const state = getSlotState(activeSlot);
     state.query = '';
     state.brands.clear();
@@ -531,9 +561,10 @@ function checkBuild(parts, items) {
     renderResults();
     searchInput.focus();
   }
+
   // Only replace results & status text so focus stays in search/filter controls.
   function renderResults() {
-    if (!activeSlot) return;
+    if (pickerMode !== 'manual' || !activeSlot) return;
     const state = getSlotState(activeSlot);
     const priceState = evaluatePriceFilter(state);
     const filtered = slotParts.filter(part => matchesSlotFilters(part, state, priceState));
@@ -604,17 +635,449 @@ function checkBuild(parts, items) {
     resultsPane.scrollTop = 0;
   }
 
+  function enterManualMode(slot, focusSearch = false) {
+    pickerMode = 'manual';
+    activeSlot = slot;
+    pickerDialog.classList.remove('is-fix-mode');
+    fixHeader.hidden = true;
+    fixFooter.hidden = true;
+    fixModalNotice.hidden = true;
+    fixModalNotice.textContent = '';
+    pickerTopbar.hidden = false;
+    filtersEl.hidden = false;
+
+    const slotLabel = slotLabels[slot] || slot;
+    el('picker-title').textContent = 'Chọn ' + slotLabel.toLowerCase();
+    slotParts = Object.values(parts).filter(p => p.slot === activeSlot);
+    const state = getSlotState(activeSlot);
+    if (state.minBadInput && state.minPrice === '') state.minBadInput = false;
+    if (state.maxBadInput && state.maxPrice === '') state.maxBadInput = false;
+    searchInput.value = state.query;
+    mobileFiltersOpen = false;
+    filterToggle.setAttribute('aria-expanded', 'false');
+    filtersEl.classList.remove('is-open');
+    buildFilterSidebar(slotParts, state);
+    renderResults();
+    filtersEl.scrollTop = 0;
+    pickerBody.scrollTop = 0;
+    if (focusSearch) searchInput.focus();
+  }
+
+  function switchFixToManual(slot) {
+    if (!slot) return;
+    switchedFromFix = true;
+    manualOpener = root.querySelector('[data-slot="' + CSS.escape(slot) + '"] .picker-trigger');
+    enterManualMode(slot, true);
+  }
+
+  function jumpToSlotQuantity(slot, preferredVariantId) {
+    fixState.pendingAction = 'manual-slot';
+    fixState.appliedSlot = slot;
+    const slotRow = root.querySelector('[data-slot="' + CSS.escape(slot) + '"]');
+    let target = null;
+    if (slotRow && preferredVariantId) {
+      target = slotRow.querySelector('[data-variant-id="' + CSS.escape(String(preferredVariantId)) + '"] [data-qty-step="minus"]');
+    }
+    if (!target && slotRow) {
+      target = slotRow.querySelector('[data-qty-step="minus"]') || slotRow.querySelector('.picker-trigger');
+    }
+    fixState.pendingReturnTarget = target;
+    bootstrap.Modal.getOrCreateInstance(picker).hide();
+  }
+
+  function applyFixSuggestion(ruleId, directionId, replaceId, candidateId) {
+    const result = compat.verifyAndApplyCandidate(parts, items, {
+      ruleId,
+      directionId,
+      replaceId,
+      candidateId,
+      slotLabels,
+    });
+    if (!result.ok) {
+      fixModalNotice.textContent = result.reason;
+      fixModalNotice.hidden = false;
+      renderFixView();
+      return;
+    }
+
+    items = result.nextItems;
+    dirty = isDraftDirty();
+    notice.textContent = result.message;
+    fixState.pendingAction = 'applied';
+    fixState.appliedSlot = result.targetSlot;
+    render();
+    bootstrap.Modal.getOrCreateInstance(picker).hide();
+  }
+
+  function buildStatusBlock(item) {
+    const wrap = node('div', null, 'fix-status-block');
+    const pill = node('span', null, 'status-pill');
+
+    if (item.remainingRedIssues.length > 0) {
+      pill.classList.add('status-danger');
+      pill.textContent = 'Còn ' + item.remainingRedIssues.length + ' xung đột khác';
+    } else if (item.buildLevel === 'warning') {
+      pill.classList.add('status-warning');
+      pill.textContent = 'Cần xác minh';
+    } else if (item.buildLevel === 'success' && item.complete) {
+      pill.classList.add('status-success');
+      pill.textContent = 'Tương thích đầy đủ';
+    } else {
+      pill.classList.add('status-neutral');
+      pill.textContent = 'Hết xung đột · Chưa đủ linh kiện';
+    }
+    wrap.append(pill);
+
+    if (item.remainingRedIssues.length > 0) {
+      wrap.append(node('p', 'Còn xung đột: ' + item.remainingRedIssues.map(r => r.message).join(' '), 'fix-remaining-reds'));
+    }
+
+    if (item.relevantWarnings.length > 0) {
+      const warnList = node('ul', null, 'fix-warnings');
+      for (const w of item.relevantWarnings) {
+        const li = node('li', (w.isNew ? 'Cảnh báo mới: ' : 'Lưu ý: ') + w.message);
+        warnList.append(li);
+      }
+      wrap.append(warnList);
+    }
+
+    return wrap;
+  }
+
+  function renderFixCandidateCard(item, rule, direction) {
+    const candidate = item.candidate;
+    const card = node('article', null, 'picker-part fix-candidate');
+    card.dataset.sku = candidate.sku;
+
+    const info = node('div', null, 'part-info fix-candidate-info');
+    const subtitle = [candidate.brand, candidate.version, candidate.sku, 'Tồn kho: ' + candidate.stock]
+      .filter(v => String(v ?? '').trim() !== '')
+      .join(' · ');
+    info.append(node('h3', candidate.name), node('small', subtitle, 'fix-candidate-sub'));
+    info.append(node('p', item.reason, 'fix-reason'));
+
+    const pricing = node('div', null, 'fix-pricing');
+    const priceLabel = item.preserveQty > 1
+      ? money(candidate.price) + ' × ' + item.preserveQty
+      : money(candidate.price);
+    pricing.append(
+      node('strong', priceLabel, 'fix-unit-price'),
+      node('span', 'Chênh lệch: ' + compat.formatDelta(item.priceDelta), 'fix-delta-pill'),
+      node('span', 'Tổng mới: ' + money(item.newTotal), 'fix-new-total')
+    );
+    info.append(pricing);
+    info.append(buildStatusBlock(item));
+
+    const applyBtn = button(
+      'Áp dụng gợi ý',
+      () => applyFixSuggestion(rule.id, direction.id, item.replaceId, candidate.id),
+      'Áp dụng gợi ý: đổi sang ' + candidate.sku,
+      'btn-apple fix-apply-btn'
+    );
+
+    card.append(image(candidate), info, applyBtn);
+    return card;
+  }
+
+  function renderM2ManualPanel(direction) {
+    const panel = node('div', null, 'fix-manual-panel');
+    panel.append(node('h3', 'Điều chỉnh số lượng ổ SSD M.2'));
+    const limitText = direction.m2Limit !== null && direction.m2Limit !== undefined
+      ? direction.m2Limit + ' khe M.2'
+      : 'số khe M.2 hạn chế';
+    panel.append(node(
+      'p',
+      'Bo mạch chủ hiện tại hỗ trợ tối đa ' + limitText + '. Cấu hình đang chọn ' + (direction.m2CurrentCount || 0) + ' ổ SSD M.2. Hãy giảm số lượng ổ M.2 hoặc chuyển sang SSD SATA để giữ nguyên bo mạch chủ.'
+    ));
+
+    if (direction.ssdLines?.length) {
+      const list = node('div', null, 'fix-ssd-list');
+      for (const line of direction.ssdLines) {
+        const part = parts[line.id];
+        if (!part) continue;
+        const row = node('div', null, 'fix-ssd-item');
+        const info = node('div', null, 'part-info');
+        info.append(
+          node('strong', part.name),
+          node('small', part.sku + ' · ' + line.interfaces.join(', ') + ' · SL: ' + line.qty)
+        );
+        row.append(image(part), info);
+        list.append(row);
+      }
+      panel.append(list);
+    }
+
+    const actions = node('div', null, 'fix-manual-actions');
+    const firstM2Id = direction.ssdLines?.[0]?.id || '';
+    const gotoBtn = button(
+      'Đi tới khe Ổ SSD để chỉnh số lượng',
+      () => jumpToSlotQuantity('ssd', firstM2Id),
+      'Đi tới khe Ổ SSD để chỉnh số lượng',
+      'btn-apple'
+    );
+    const manualSsdBtn = button(
+      'Chọn ' + (slotLabels.ssd || 'Ổ SSD') + ' thủ công',
+      () => switchFixToManual('ssd'),
+      'Chọn ' + (slotLabels.ssd || 'Ổ SSD') + ' thủ công',
+      'soft-button'
+    );
+    actions.append(gotoBtn, manualSsdBtn);
+    panel.append(actions);
+    return panel;
+  }
+
+  function renderFixEmptyState(repair, activeDirection) {
+    const empty = node('div', null, 'picker-empty-state fix-empty-state');
+    const slotLabel = slotLabels[activeDirection.targetSlot] || activeDirection.targetSlot;
+    empty.append(node(
+      'p',
+      'Chưa có linh kiện thay thế còn hàng trong khe ' + slotLabel + ' giải quyết được xung đột này mà không phát sinh xung đột mới hoặc thiếu thông số đối chiếu.'
+    ));
+    if (repair.directions.length > 1) {
+      empty.append(node(
+        'small',
+        'Bạn có thể chuyển sang hướng thay thế khác ở phía trên hoặc chọn linh kiện thủ công.'
+      ));
+    }
+
+    const actions = node('div', null, 'fix-empty-actions');
+    if (activeDirection.targetSlot === 'ram') {
+      actions.append(button(
+        'Đi tới khe ' + slotLabel + ' để chỉnh số lượng',
+        () => jumpToSlotQuantity('ram', fixState.lineId),
+        'Đi tới khe ' + slotLabel + ' để chỉnh số lượng',
+        'soft-button'
+      ));
+    }
+    actions.append(button(
+      'Chọn ' + slotLabel + ' thủ công',
+      () => switchFixToManual(activeDirection.targetSlot),
+      'Chọn ' + slotLabel + ' thủ công',
+      'soft-button'
+    ));
+    empty.append(actions);
+    return empty;
+  }
+
+  function syncDirectionButtons(directions, activeId) {
+    const existing = Array.from(fixDirectionsEl.children);
+    const sameOrder = existing.length === directions.length
+      && directions.every((dir, idx) => existing[idx]?.dataset.directionId === dir.id);
+
+    if (sameOrder) {
+      directions.forEach((dir, idx) => {
+        const btn = existing[idx];
+        btn._fixDir = dir;
+        btn.textContent = dir.label;
+        btn.setAttribute('aria-label', dir.label);
+        btn.setAttribute('aria-pressed', String(dir.id === activeId));
+      });
+      return false;
+    }
+
+    fixDirectionsEl.replaceChildren(...directions.map(dir => {
+      const btn = node('button', dir.label, 'fix-direction-btn');
+      btn.type = 'button';
+      btn.dataset.directionId = dir.id;
+      btn._fixDir = dir;
+      btn.setAttribute('aria-label', dir.label);
+      btn.setAttribute('aria-pressed', String(dir.id === activeId));
+      return btn;
+    }));
+    return true;
+  }
+
+  function syncLineOptions(lines, activeLineId) {
+    const existing = Array.from(fixLineSelect.options);
+    const labels = lines.map(line => ({
+      value: line.id,
+      text: line.sku + ' · SL: ' + line.qty + ' (' + line.metric + ')',
+    }));
+    const sameOptions = existing.length === labels.length
+      && labels.every((item, idx) => existing[idx]?.value === item.value && existing[idx]?.text === item.text);
+
+    if (!sameOptions) {
+      fixLineSelect.replaceChildren(...labels.map(item => new Option(item.text, item.value)));
+    }
+    fixLineSelect.value = activeLineId;
+  }
+
+  function renderFixView() {
+    if (pickerMode !== 'fix') return;
+    const prevActive = document.activeElement;
+    const wasInDirections = prevActive instanceof HTMLElement && fixDirectionsEl.contains(prevActive);
+    const prevDirectionId = wasInDirections ? (prevActive.dataset.directionId || '') : '';
+    const wasInLineSelect = prevActive === fixLineSelect;
+    const wasInResults = prevActive instanceof HTMLElement && pickerItems.contains(prevActive);
+
+    const repair = compat.getRepairOptions(parts, items, fixState.ruleId, {
+      slotLabels,
+      directionId: fixState.directionId,
+      lineId: fixState.lineId,
+    });
+
+    if (!repair.rule || !repair.activeDirection) {
+      fixIssueMessage.textContent = 'Xung đột này không còn tồn tại trong cấu hình hiện tại.';
+      fixIssueMeta.textContent = '';
+      fixDirectionsEl.replaceChildren();
+      fixLineWrap.hidden = true;
+      fixLineSelect.replaceChildren();
+      fixTargetSummary.textContent = '';
+      fixSwitchManual.hidden = true;
+      const empty = node('div', null, 'picker-empty-state fix-empty-state');
+      empty.append(node('p', 'Cấu hình hiện tại không còn xung đột cần sửa cho mục này.'));
+      pickerItems.replaceChildren(empty);
+      if (wasInDirections || wasInLineSelect || (wasInResults && !prevActive.isConnected)) {
+        const fallback = !fixModalNotice.hidden
+          ? fixModalNotice
+          : fixFooter.querySelector('[data-bs-dismiss="modal"]');
+        if (fallback === fixModalNotice) fixModalNotice.tabIndex = -1;
+        if (fallback && isVisibleControl(fallback)) fallback.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    const activeDirection = repair.activeDirection;
+    fixState.directionId = activeDirection.id;
+    fixState.lineId = activeDirection.activeLineId || '';
+    fixState.targetSlot = activeDirection.targetSlot;
+
+    fixIssueMessage.textContent = repair.rule.message;
+    fixIssueMeta.textContent = 'Linh kiện liên quan: ' + (repair.rule.skus || []).join(' · ');
+
+    const directionsRebuilt = syncDirectionButtons(repair.directions, activeDirection.id);
+
+    if (activeDirection.mode === 'replace' && Array.isArray(activeDirection.lines) && activeDirection.lines.length > 1) {
+      fixLineWrap.hidden = false;
+      syncLineOptions(activeDirection.lines, fixState.lineId);
+    } else {
+      fixLineWrap.hidden = true;
+      fixLineSelect.replaceChildren();
+    }
+
+    const targetSlotLabel = slotLabels[activeDirection.targetSlot] || activeDirection.targetSlot;
+    fixSwitchManual.textContent = 'Chọn ' + targetSlotLabel + ' thủ công';
+    fixSwitchManual.hidden = false;
+
+    if (activeDirection.mode === 'manual_qty') {
+      const boardPart = parts[repair.rule.participants.mainboard];
+      fixTargetSummary.textContent = 'Giữ bo mạch chủ ' + (boardPart?.sku || '') + ' (' + (activeDirection.m2Limit ?? '?') + ' khe M.2)';
+      pickerItems.replaceChildren(renderM2ManualPanel(activeDirection));
+    } else {
+      const oldPart = parts[fixState.lineId];
+      const oldQty = items[fixState.lineId] || 1;
+      fixTargetSummary.textContent = oldPart
+        ? 'Đang thay: ' + oldPart.sku + ' · ' + oldPart.name + (oldQty > 1 ? ' (SL: ' + oldQty + ')' : '')
+        : '';
+
+      if (!repair.candidates.length) {
+        pickerItems.replaceChildren(renderFixEmptyState(repair, activeDirection));
+      } else {
+        pickerItems.replaceChildren(...repair.candidates.map(item => renderFixCandidateCard(item, repair.rule, activeDirection)));
+      }
+    }
+
+    resultsPane.scrollTop = 0;
+
+    if (wasInDirections && (directionsRebuilt || !prevActive.isConnected || document.activeElement !== prevActive)) {
+      const dirBtn = (prevDirectionId && fixDirectionsEl.querySelector('[data-direction-id="' + CSS.escape(prevDirectionId) + '"]'))
+        || fixDirectionsEl.querySelector('[aria-pressed="true"]');
+      if (dirBtn && isVisibleControl(dirBtn)) dirBtn.focus({ preventScroll: true });
+    } else if (wasInLineSelect && !fixLineWrap.hidden && document.activeElement !== fixLineSelect) {
+      if (isVisibleControl(fixLineSelect)) fixLineSelect.focus({ preventScroll: true });
+    } else if (wasInResults && !prevActive.isConnected) {
+      const fallback = (!fixModalNotice.hidden && isVisibleControl(fixModalNotice))
+        ? fixModalNotice
+        : fixDirectionsEl.querySelector('[aria-pressed="true"]');
+      if (fallback === fixModalNotice) fixModalNotice.tabIndex = -1;
+      if (fallback && isVisibleControl(fallback)) fallback.focus({ preventScroll: true });
+    }
+  }
+
+  function enterFixMode(ruleId, opener) {
+    pickerMode = 'fix';
+    activeSlot = '';
+    switchedFromFix = false;
+    fixState.ruleId = ruleId;
+    fixState.directionId = '';
+    fixState.lineId = '';
+    fixState.targetSlot = '';
+    fixState.opener = opener || null;
+    fixState.pendingAction = '';
+    fixState.appliedSlot = '';
+    fixState.pendingReturnTarget = null;
+
+    pickerDialog.classList.add('is-fix-mode');
+    pickerTopbar.hidden = true;
+    filtersEl.hidden = true;
+    filtersEl.classList.remove('is-open');
+    fixHeader.hidden = false;
+    fixFooter.hidden = false;
+    fixModalNotice.hidden = true;
+    fixModalNotice.textContent = '';
+
+    el('picker-title').textContent = 'Gợi ý sửa xung đột';
+    renderFixView();
+    pickerBody.scrollTop = 0;
+    resultsPane.scrollTop = 0;
+  }
+
+  function openFixModal(ruleId, opener) {
+    pendingFixOpen = { ruleId, opener };
+    bootstrap.Modal.getOrCreateInstance(picker).show();
+  }
+
+  fixDirectionsEl.addEventListener('click', event => {
+    const btn = event.target.closest('.fix-direction-btn');
+    if (!btn || !fixDirectionsEl.contains(btn) || pickerMode !== 'fix') return;
+    const dir = btn._fixDir;
+    if (!dir) return;
+    fixState.directionId = dir.id;
+    fixState.lineId = dir.activeLineId || '';
+    fixModalNotice.hidden = true;
+    fixModalNotice.textContent = '';
+    renderFixView();
+  });
+
+  fixLineSelect.addEventListener('change', () => {
+    if (pickerMode !== 'fix') return;
+    fixState.lineId = fixLineSelect.value;
+    fixModalNotice.hidden = true;
+    fixModalNotice.textContent = '';
+    renderFixView();
+  });
+
+  fixSwitchManual.addEventListener('click', () => {
+    if (pickerMode !== 'fix' || !fixState.targetSlot) return;
+    switchFixToManual(fixState.targetSlot);
+  });
+
+  conflictLink?.addEventListener('click', event => {
+    event.preventDefault();
+    compatDetails.open = true;
+    syncConflictLinkVisibility();
+    const firstDanger = compatList.querySelector('li[data-level="danger"]');
+    const target = firstDanger?.querySelector('.compat-fix-btn') || firstDanger || compatDetails.querySelector(':scope > summary');
+    if (target) {
+      if (target === firstDanger && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+      focusVisible(target, 'center');
+    }
+  });
+
+  compatDetails.addEventListener('toggle', syncConflictLinkVisibility);
+  mobileQuery.addEventListener('change', syncConflictLinkVisibility);
+
   searchInput.addEventListener('keydown', event => {
     // Prevent Chrome's native Escape clear on input[type="search"] while letting Escape bubble to Bootstrap modal.
     if (event.key === 'Escape') event.preventDefault();
   });
   searchInput.addEventListener('input', () => {
-    if (!activeSlot) return;
+    if (pickerMode !== 'manual' || !activeSlot) return;
     getSlotState(activeSlot).query = searchInput.value;
     renderResults();
   });
   searchClear.addEventListener('click', () => {
-    if (!activeSlot) return;
+    if (pickerMode !== 'manual' || !activeSlot) return;
     getSlotState(activeSlot).query = '';
     searchInput.value = '';
     renderResults();
@@ -629,22 +1092,60 @@ function checkBuild(parts, items) {
 
   picker.addEventListener('show.bs.modal', event => {
     const row = event.relatedTarget?.closest('[data-slot]');
-    if (!row) return;
-    activeSlot = row.dataset.slot;
-    el('picker-title').textContent = 'Chọn ' + row.querySelector('h3').textContent.toLowerCase();
-    slotParts = Object.values(parts).filter(p => p.slot === activeSlot);
-    const state = getSlotState(activeSlot);
-    if (state.minBadInput && state.minPrice === '') state.minBadInput = false;
-    if (state.maxBadInput && state.maxPrice === '') state.maxBadInput = false;
-    searchInput.value = state.query;
-    mobileFiltersOpen = false;
-    filterToggle.setAttribute('aria-expanded', 'false');
-    filtersEl.classList.remove('is-open');
-    buildFilterSidebar(slotParts, state);
-    renderResults();
-    filtersEl.scrollTop = 0;
-    pickerBody.scrollTop = 0;
+    if (row) {
+      pendingFixOpen = null;
+      switchedFromFix = false;
+      manualOpener = event.relatedTarget;
+      enterManualMode(row.dataset.slot, false);
+      return;
+    }
+    if (pendingFixOpen) {
+      const { ruleId, opener } = pendingFixOpen;
+      pendingFixOpen = null;
+      enterFixMode(ruleId, opener);
+    }
   });
+
+  picker.addEventListener('hidden.bs.modal', () => {
+    if (pickerMode === 'fix') {
+      let target = null;
+      if (fixState.pendingAction === 'manual-slot') {
+        target = isVisibleControl(fixState.pendingReturnTarget)
+          ? fixState.pendingReturnTarget
+          : root.querySelector('[data-slot="' + CSS.escape(fixState.appliedSlot) + '"] .picker-trigger');
+      } else if (fixState.pendingAction === 'applied') {
+        const sameRuleBtn = compatList.querySelector('.compat-fix-btn[data-rule-id="' + CSS.escape(fixState.ruleId) + '"]');
+        const nextFixBtn = compatDetails.open ? compatList.querySelector('.compat-fix-btn') : null;
+        const summary = compatDetails.querySelector(':scope > summary');
+        const slotTrigger = root.querySelector('[data-slot="' + CSS.escape(fixState.appliedSlot) + '"] .picker-trigger');
+        target = [sameRuleBtn, nextFixBtn, summary, slotTrigger].find(isVisibleControl) || null;
+      } else {
+        const sameRuleBtn = compatList.querySelector('.compat-fix-btn[data-rule-id="' + CSS.escape(fixState.ruleId) + '"]');
+        const summary = compatDetails.querySelector(':scope > summary');
+        target = [fixState.opener, sameRuleBtn, summary].find(isVisibleControl) || null;
+      }
+
+      const action = fixState.pendingAction;
+      pickerDialog.classList.remove('is-fix-mode');
+      fixHeader.hidden = true;
+      fixFooter.hidden = true;
+      pickerTopbar.hidden = false;
+      filtersEl.hidden = false;
+      pickerMode = 'manual';
+      fixState.pendingAction = '';
+      fixState.pendingReturnTarget = null;
+      fixState.opener = null;
+
+      if (target) focusVisible(target, action === 'manual-slot' ? 'center' : 'nearest');
+      return;
+    }
+
+    if (switchedFromFix) {
+      switchedFromFix = false;
+      if (isVisibleControl(manualOpener)) manualOpener.focus({ preventScroll: true });
+    }
+  });
+
   function load(build) {
     current = build || null;
     items = { ...current?.items };
@@ -654,10 +1155,12 @@ function checkBuild(parts, items) {
     dirty = false;
     render();
   }
+
   nameField.addEventListener('input', () => {
     dirty = isDraftDirty();
     renderManager();
   });
+
   select.addEventListener('change', () => {
     if (dirty && !window.confirm('Bỏ thay đổi chưa lưu và chuyển cấu hình?')) {
       select.value = current?.id || '';
@@ -666,15 +1169,17 @@ function checkBuild(parts, items) {
     load(saved.find(b => b.id === select.value));
     notice.textContent = '';
   });
+
   const handoff = 'nhfnpc-build-login:' + location.pathname;
   function login() {
     sessionStorage.setItem(handoff, JSON.stringify({ items, name: nameField.value }));
     location.assign(config.login);
   }
+
   async function submit(action) {
     if (busy) return;
     if (action === 'cart') {
-      const check = checkBuild(parts, items);
+      const check = compat.checkBuild(parts, items);
       if (check.level === 'danger') {
         const reasons = check.issues.filter(i => i.level === 'danger').map(i => '• ' + i.message).join('\n');
         if (!window.confirm('Cấu hình đang có xung đột:\n' + reasons + '\n\nBạn vẫn muốn thêm các linh kiện rời này vào giỏ hàng?')) return;
@@ -686,8 +1191,11 @@ function checkBuild(parts, items) {
     root.inert = true;
     render();
     try {
-      const { data } = await apiFetch(location.pathname, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, items, name: nameField.value, id: current?.id || '', revision: current?.revision }) });
+      const { data } = await apiFetch(location.pathname, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, items, name: nameField.value, id: current?.id || '', revision: current?.revision }),
+      });
       if (action === 'cart') return location.assign(data.redirect);
       const index = saved.findIndex(b => b.id === current?.id);
       if (index >= 0) saved.splice(index, 1);
@@ -704,9 +1212,14 @@ function checkBuild(parts, items) {
       render();
     }
   }
-  for (const action of ['save', 'delete', 'cart']) el(action + '-build').addEventListener('click', () => submit(action));
+
+  for (const action of ['save', 'delete', 'cart']) {
+    el(action + '-build').addEventListener('click', () => submit(action));
+  }
+
   const requested = new URLSearchParams(location.search).get('build');
   load(saved.find(b => b.id === requested) || (!requested && saved[0]));
+
   if (config.owner && sessionStorage.getItem(handoff)) {
     try {
       const draft = JSON.parse(sessionStorage.getItem(handoff));
@@ -716,13 +1229,18 @@ function checkBuild(parts, items) {
       dirty = true;
       notice.textContent = 'Đã khôi phục cấu hình. Bạn có thể lưu hoặc thêm linh kiện vào giỏ.';
       render();
-    } finally { sessionStorage.removeItem(handoff); }
+    } finally {
+      sessionStorage.removeItem(handoff);
+    }
   }
+
   const studioBar = el('studio-bar');
   if (studioBar && typeof ResizeObserver !== 'undefined') {
     new ResizeObserver(() => {
       document.documentElement.style.setProperty('--studio-bar-h', Math.ceil(studioBar.getBoundingClientRect().height) + 'px');
     }).observe(studioBar);
   }
-  el('compatibility').open = !matchMedia('(max-width: 760px)').matches;
+
+  compatDetails.open = !mobileQuery.matches;
+  syncConflictLinkVisibility();
 })();

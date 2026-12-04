@@ -19,7 +19,7 @@ final class BuildPcController
                 'saved' => $buyer ? PcBuilds::saved($buyer['id']) : [],
                 'owner' => $buyer['id'] ?? null, 'login' => url('auth.php?next=build-pc.php'),
                 'cart' => url('cart.php'), 'quote' => url('build-quote.php')],
-            'pageStyles' => ['css/account-build.css'], 'pageScripts' => ['storefront/build-pc.js'],
+            'pageStyles' => ['css/account-build.css'], 'pageScripts' => ['storefront/build-compat.js', 'storefront/build-pc.js'],
         ] + StorefrontContext::data());
     }
 

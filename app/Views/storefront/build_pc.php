@@ -22,7 +22,10 @@
                 <ul id="compat-list"></ul>
             </details>
             <div class="studio-bar" id="studio-bar">
-                <p id="cta-conflict" class="cta-conflict" hidden></p>
+                <div id="cta-conflict" class="cta-conflict" hidden>
+                    <span id="cta-conflict-text" class="cta-conflict-text"></span>
+                    <a href="#compatibility" id="cta-conflict-link" class="cta-conflict-link" hidden>Xem xung đột</a>
+                </div>
                 <div class="studio-bar-main"><div><small>Tổng linh kiện · <span id="build-count">0</span></small><strong id="build-total">0 ₫</strong></div>
                     <button class="btn-apple" id="cart-build" disabled>Thêm tất cả vào giỏ</button></div>
             </div>
@@ -37,7 +40,23 @@
     <div class="modal fade" id="componentPickerModal" tabindex="-1" aria-labelledby="picker-title">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl picker-dialog"><div class="modal-content">
             <div class="modal-header"><h2 id="picker-title">Chọn linh kiện</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
-            <div class="picker-topbar">
+            <div class="picker-fix-header" id="picker-fix-header" hidden>
+                <div class="fix-issue-banner">
+                    <p id="fix-issue-message" class="fix-issue-message"></p>
+                    <p id="fix-issue-meta" class="fix-issue-meta"></p>
+                </div>
+                <div id="fix-directions" class="fix-directions" role="group" aria-label="Hướng thay thế"></div>
+                <div id="fix-line-wrap" class="fix-line-wrap" hidden>
+                    <label for="fix-line-select">Dòng RAM muốn thay</label>
+                    <select id="fix-line-select" class="form-select"></select>
+                </div>
+                <div class="fix-toolbar-row">
+                    <p id="fix-target-summary" class="fix-target-summary"></p>
+                    <button type="button" id="fix-switch-manual" class="soft-button">Chọn thủ công</button>
+                </div>
+                <p id="fix-modal-notice" class="fix-modal-notice" role="status" aria-live="polite" hidden></p>
+            </div>
+            <div class="picker-topbar" id="picker-topbar">
                 <div class="picker-search-wrap">
                     <label class="visually-hidden" for="picker-search">Tìm linh kiện theo tên, phiên bản hoặc mã SKU</label>
                     <input id="picker-search" type="search" class="form-control" placeholder="Tìm theo tên, phiên bản hoặc mã SKU..." autocomplete="off">
@@ -52,5 +71,8 @@
             <div class="modal-body picker-body">
                 <aside id="picker-filters" class="picker-filters" aria-label="Bộ lọc linh kiện"></aside>
                 <div class="picker-results-pane" id="picker-results-pane"><div id="picker-items"></div></div>
+            </div>
+            <div class="modal-footer picker-fix-footer" id="picker-fix-footer" hidden>
+                <button type="button" class="soft-button" data-bs-dismiss="modal">Đóng</button>
             </div></div></div></div>
 </section>
