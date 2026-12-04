@@ -109,8 +109,11 @@ final class ShoppingCart
         if (!empty($variant['components'])) {
             $caps = [];
             foreach ($variant['components'] as $part) {
-                $partStock = (int) ($this->catalog[$part['sku']]['stock_quantity'] ?? 0);
-                $caps[] = intdiv($partStock, max(1, (int) $part['quantity']));
+                $catalogPart = $this->catalog[$part['sku']] ?? null;
+                if (!$catalogPart || (int) ($part['stock_quantity'] ?? 0) <= 0) {
+                    return 0;
+                }
+                $caps[] = intdiv((int) $catalogPart['stock_quantity'], max(1, (int) $part['quantity']));
             }
             return $caps ? max(0, min($caps)) : 0;
         }
@@ -199,8 +202,12 @@ final class ShoppingCart
         } elseif (!empty($v['components'])) {
             $caps = [];
             foreach ($v['components'] as $part) {
-                $partStock = (int) ($this->catalog[$part['sku']]['stock_quantity'] ?? 0);
-                $remainingPart = max(0, $partStock - (int) ($usage[$part['sku']] ?? 0));
+                $catalogPart = $this->catalog[$part['sku']] ?? null;
+                if (!$catalogPart || (int) ($part['stock_quantity'] ?? 0) <= 0) {
+                    $caps = [0];
+                    break;
+                }
+                $remainingPart = max(0, (int) $catalogPart['stock_quantity'] - (int) ($usage[$part['sku']] ?? 0));
                 $caps[] = intdiv($remainingPart, max(1, (int) $part['quantity']));
             }
             $stockAfterCart = $caps ? max(0, min($caps)) : 0;
@@ -239,15 +246,22 @@ final class ShoppingCart
                 throw new DomainException('Số lượng vượt hạn mức Flash Sale còn lại.');
             }
             if (!$v['components']) {
+                if (($v['product_type'] ?? '') === 'prebuilt_pc') {
+                    throw new DomainException('Cấu hình PC ' . $sku . ' chưa đủ thông tin linh kiện để đặt mua online.');
+                }
                 $needed[$sku] = ($needed[$sku] ?? 0) + $qty;
             }
             foreach ($v['components'] as $part) {
                 $key = $part['sku'];
+                if (!isset($this->catalog[$key]) || (int) ($part['stock_quantity'] ?? 0) <= 0) {
+                    throw new DomainException('Linh kiện ' . $key . ' trong cấu hình không còn khả dụng.');
+                }
                 $needed[$key] = ($needed[$key] ?? 0) + $qty * $part['quantity'];
             }
         }
         foreach ($needed as $sku => $qty) {
-            if ($qty > ($this->catalog[$sku]['stock_quantity'] ?? 0)) {
+            $catalogItem = $this->catalog[$sku] ?? null;
+            if (!$catalogItem || $qty > (int) $catalogItem['stock_quantity']) {
                 throw new DomainException('Không đủ tồn kho cho SKU ' . $sku . '.');
             }
         }

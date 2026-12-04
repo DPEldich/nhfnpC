@@ -135,6 +135,9 @@ final class ProductModel
                     if (!$partProduct) {
                         continue;
                     }
+                    $isPartAvailable = !empty($part['is_active'])
+                        && !empty($partProduct['is_active'])
+                        && ($partProduct['deleted_at'] ?? null) === null;
                     $variants[$parentVid]['components'][] = [
                         'id' => (int) $row['id'],
                         'prebuilt_variant_id' => $parentVid,
@@ -144,7 +147,9 @@ final class ProductModel
                         'sort_order' => (int) $row['sort_order'],
                         'sku' => $part['sku'],
                         'variant_name' => $part['variant_name'],
-                        'stock_quantity' => ($part['is_active'] && $partProduct['is_active']) ? $part['stock_quantity'] : 0,
+                        'stock_quantity' => $isPartAvailable ? $part['stock_quantity'] : 0,
+                        'is_active' => $isPartAvailable,
+                        'is_deleted' => ($partProduct['deleted_at'] ?? null) !== null,
                         'specs' => self::specifications($partProduct, $part + ['attributes' => $part['attributes'] ?? []]),
                         'name' => $partProduct['name'],
                         'warranty_months' => $partProduct['warranty_months'],
@@ -161,6 +166,9 @@ final class ProductModel
                 }
                 $variant['flash_sale'] = $flash;
                 $variant['effective_price'] = $flash ? $flash['flash_price'] : $regular;
+                if (($products[$variant['product_id']]['product_type'] ?? '') === 'prebuilt_pc' && empty($variant['components'])) {
+                    $variant['stock_quantity'] = 0;
+                }
                 $products[$variant['product_id']]['variants'][] = $variant;
                 if ($variant['is_default']) {
                     $products[$variant['product_id']]['default_variant'] = $variant;
@@ -226,8 +234,9 @@ final class ProductModel
         $pidList = array_values($compPids);
         $inP = implode(',', array_fill(0, count($pidList), '?'));
         $compProducts = [];
+        // Retain soft-deleted component products inside BOM hydration so inactive/incomplete builds cannot appear valid with truncated parts.
         foreach (Database::fetchAll(
-            "SELECT p.*, b.name AS brand, b.slug AS brand_slug FROM products p JOIN brands b ON b.id = p.brand_id WHERE p.id IN ({$inP}) AND p.deleted_at IS NULL",
+            "SELECT p.*, b.name AS brand, b.slug AS brand_slug FROM products p JOIN brands b ON b.id = p.brand_id WHERE p.id IN ({$inP})",
             $pidList
         ) as $r) {
             $compProducts[(int) $r['id']] = self::normalizeProduct($r) + ['attributes' => []];
@@ -720,10 +729,10 @@ final class ProductModel
     }
 
     /**
-     * Batch-inspect removal dependency keys across all given variant IDs (active and inactive).
+     * Batch-inspect removal dependency keys and active BOM parent links across all given variant IDs.
      *
      * @param array<int|string> $variantIds
-     * @return array<int, array<string, true>> Map variant_id => set of reason keys ('order'|'receipt'|'serial'|'flash_sale'|'bom')
+     * @return array<int, array<string, mixed>>
      */
     public static function removalDependenciesForVariants(array $variantIds): array
     {
@@ -731,6 +740,7 @@ final class ProductModel
         if (!$ids) {
             return [];
         }
+        $now = date('Y-m-d H:i:s');
         $deps = [];
         foreach (array_chunk($ids, 300) as $chunk) {
             $in = implode(',', array_fill(0, count($chunk), '?'));
@@ -743,16 +753,132 @@ final class ProductModel
                  UNION
                  SELECT variant_id, 'serial' AS reason FROM product_serials WHERE variant_id IN ({$in})
                  UNION
-                 SELECT variant_id, 'flash_sale' AS reason FROM flash_sale_items WHERE variant_id IN ({$in})
-                 UNION
-                 SELECT component_variant_id AS variant_id, 'bom' AS reason FROM pc_prebuilt_items WHERE component_variant_id IN ({$in})",
-                array_merge($chunk, $chunk, $chunk, $chunk, $chunk, $chunk)
+                 SELECT fsi.variant_id,
+                        CASE WHEN fs.is_active = 1 AND fs.end_at > ? THEN 'active_flash_sale' ELSE 'ended_flash_sale' END AS reason
+                 FROM flash_sale_items fsi
+                 JOIN flash_sales fs ON fs.id = fsi.flash_sale_id
+                 WHERE fsi.variant_id IN ({$in})",
+                array_merge($chunk, $chunk, $chunk, $chunk, [$now], $chunk)
             );
             foreach ($rows as $row) {
                 $deps[(int) $row['variant_id']][(string) $row['reason']] = true;
             }
+
+            $bomRows = Database::fetchAll(
+                "SELECT pbi.component_variant_id AS variant_id,
+                        p_parent.id AS parent_product_id,
+                        p_parent.name AS parent_product_name,
+                        p_parent.slug AS parent_slug,
+                        pv_parent.sku AS parent_sku,
+                        (p_parent.deleted_at IS NULL AND p_parent.is_active = 1 AND pv_parent.is_active = 1) AS is_active_bom
+                 FROM pc_prebuilt_items pbi
+                 JOIN product_variants pv_parent ON pv_parent.id = pbi.prebuilt_variant_id
+                 JOIN products p_parent ON p_parent.id = pv_parent.product_id
+                 WHERE pbi.component_variant_id IN ({$in})
+                 ORDER BY p_parent.id ASC, pv_parent.id ASC",
+                $chunk
+            );
+            foreach ($bomRows as $row) {
+                $vid = (int) $row['variant_id'];
+                if ((int) $row['is_active_bom'] === 1) {
+                    $deps[$vid]['active_bom'] = true;
+                    $pid = (int) $row['parent_product_id'];
+                    $deps[$vid]['active_bom_parents'][$pid] = [
+                        'id' => $pid,
+                        'name' => (string) $row['parent_product_name'],
+                        'slug' => (string) $row['parent_slug'],
+                        'sku' => (string) $row['parent_sku'],
+                    ];
+                } else {
+                    $deps[$vid]['inactive_bom'] = true;
+                }
+            }
         }
         return $deps;
+    }
+
+    public static function componentVariantsForEditor(array $extraVariantIds = []): array
+    {
+        $rows = Database::fetchAll(
+            "SELECT pv.id, pv.sku, pv.is_active AS variant_active,
+                    p.name AS product_name, p.is_active AS product_active, p.deleted_at,
+                    c.component_slot
+             FROM product_variants pv
+             JOIN products p ON p.id = pv.product_id
+             JOIN categories c ON c.id = p.category_id
+             WHERE p.product_type = 'component'
+               AND p.deleted_at IS NULL
+               AND p.is_active = 1
+               AND pv.is_active = 1
+             ORDER BY p.id ASC, pv.id ASC"
+        );
+        $parts = [];
+        foreach ($rows as $row) {
+            $vid = (int) $row['id'];
+            $parts[$vid] = [
+                'id' => $vid,
+                'label' => $row['sku'] . ' · ' . $row['product_name'],
+                'slot' => $row['component_slot'] ?: 'other',
+            ];
+        }
+        $missing = array_values(array_diff(
+            array_unique(array_filter(array_map('intval', $extraVariantIds), static fn (int $id): bool => $id > 0)),
+            array_keys($parts)
+        ));
+        if ($missing) {
+            $in = implode(',', array_fill(0, count($missing), '?'));
+            $extraRows = Database::fetchAll(
+                "SELECT pv.id, pv.sku, pv.is_active AS variant_active,
+                        p.name AS product_name, p.is_active AS product_active, p.deleted_at,
+                        c.component_slot
+                 FROM product_variants pv
+                 JOIN products p ON p.id = pv.product_id
+                 LEFT JOIN categories c ON c.id = p.category_id
+                 WHERE pv.id IN ({$in})
+                 ORDER BY pv.id ASC",
+                $missing
+            );
+            foreach ($extraRows as $row) {
+                $vid = (int) $row['id'];
+                $inactive = $row['deleted_at'] !== null || empty($row['product_active']) || empty($row['variant_active']);
+                $parts[$vid] = [
+                    'id' => $vid,
+                    'label' => $row['sku'] . ' · ' . $row['product_name'] . ($inactive ? ' [Ngừng bán]' : ''),
+                    'slot' => $row['component_slot'] ?: 'other',
+                ];
+            }
+        }
+        return $parts;
+    }
+
+    public static function lockPrebuiltBomByVariantIds(array $variantIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $variantIds), static fn (int $id): bool => $id > 0)));
+        if (!$ids) {
+            return [];
+        }
+        sort($ids);
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $rows = Database::fetchAll(
+            "SELECT * FROM pc_prebuilt_items
+             WHERE prebuilt_variant_id IN ({$in})
+             ORDER BY prebuilt_variant_id ASC, sort_order ASC, id ASC
+             FOR UPDATE",
+            $ids
+        );
+        $grouped = [];
+        foreach ($rows as $row) {
+            $pvid = (int) $row['prebuilt_variant_id'];
+            $grouped[$pvid][] = [
+                'id' => (int) $row['id'],
+                'prebuilt_variant_id' => $pvid,
+                'component_variant_id' => (int) $row['component_variant_id'],
+                'slot_type' => (string) $row['slot_type'],
+                'quantity' => (int) $row['quantity'],
+                'sort_order' => (int) $row['sort_order'],
+            ];
+        }
+        return $grouped;
     }
 
     public static function hasRetailReferences(array $variantIds): bool
@@ -879,7 +1005,7 @@ final class ProductModel
         sort($ids);
         $in = implode(',', array_fill(0, count($ids), '?'));
         $rows = Database::fetchAll(
-            "SELECT pv.*, p.name AS product_name, p.product_type, p.warranty_months, p.has_serial, p.is_active AS product_active
+            "SELECT pv.*, p.name AS product_name, p.product_type, p.warranty_months, p.has_serial, p.is_active AS product_active, p.deleted_at AS product_deleted_at
              FROM product_variants pv
              JOIN products p ON p.id = pv.product_id
              WHERE pv.id IN ({$in})
@@ -894,7 +1020,8 @@ final class ProductModel
             $v['product_type'] = $row['product_type'];
             $v['warranty_months'] = (int) $row['warranty_months'];
             $v['has_serial'] = (int) $row['has_serial'];
-            $v['product_active'] = (int) $row['product_active'];
+            $v['product_deleted_at'] = $row['product_deleted_at'];
+            $v['product_active'] = ($row['product_deleted_at'] === null && (int) $row['product_active'] === 1) ? 1 : 0;
             $out[$v['id']] = $v;
         }
         return $out;
@@ -924,6 +1051,23 @@ final class ProductModel
     public static function hide(int $id): void
     {
         Database::execute('UPDATE products SET is_active = 0, revision = revision + 1, updated_at = NOW() WHERE id = ?', [$id]);
+    }
+
+    public static function deleteSoft(int $id, array $variantIds = []): void
+    {
+        Database::execute(
+            'UPDATE products SET is_active = 0, is_featured = 0, deleted_at = NOW(), revision = revision + 1, updated_at = NOW() WHERE id = ? AND deleted_at IS NULL',
+            [$id]
+        );
+        Database::execute(
+            'UPDATE product_variants SET is_active = 0, updated_at = NOW() WHERE product_id = ?',
+            [$id]
+        );
+        $vids = array_values(array_unique(array_filter(array_map('intval', $variantIds), static fn (int $v): bool => $v > 0)));
+        if ($vids) {
+            $in = implode(',', array_fill(0, count($vids), '?'));
+            Database::execute("DELETE FROM cart_items WHERE variant_id IN ({$in})", $vids);
+        }
     }
 
     public static function deleteHard(int $id): void

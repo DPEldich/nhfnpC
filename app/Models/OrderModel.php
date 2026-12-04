@@ -241,14 +241,16 @@ final class OrderModel
                 subtotal, discount_amount, shipping_fee, total_amount,
                 payment_method, payment_status, order_status,
                 customer_name, customer_phone, shipping_address,
+                shipping_province, shipping_district,
                 pos_claim_token_hash, checkout_token, cart_version_snapshot, note, paid_at, completed_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
                 $header['order_code'], $header['order_channel'], $header['customer_id'], $header['staff_id'] ?? null,
                 $header['promotion_id'] ?? null, $header['subtotal'], $header['discount_amount'],
                 $header['shipping_fee'], $header['total_amount'], $header['payment_method'],
                 $header['payment_status'], $header['order_status'], $header['customer_name'],
                 $header['customer_phone'], $header['shipping_address'],
+                $header['shipping_province'] ?? null, $header['shipping_district'] ?? null,
                 $header['pos_claim_token_hash'] ?? null,
                 $header['checkout_token'] ?? null,
                 $header['cart_version_snapshot'] ?? null,

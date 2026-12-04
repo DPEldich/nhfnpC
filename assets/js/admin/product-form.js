@@ -1,6 +1,15 @@
 (() => {
   const form = document.querySelector('#product-editor');
-  const {product, attributes, byCategory, requiredByCategory = {}, parts, base} = JSON.parse(form.dataset.editor);
+  const {
+    product,
+    attributes,
+    byCategory,
+    requiredByCategory = {},
+    allowedTypes = {},
+    typeLabels = {component: 'Linh kiện', prebuilt_pc: 'PC ráp sẵn', gear: 'Gaming gear', accessory: 'Phụ kiện'},
+    parts,
+    base
+  } = JSON.parse(form.dataset.editor);
   const fields = form.elements;
   const variants = new Map();
   const specs = {common: {}};
@@ -10,8 +19,11 @@
   let nextPhoto = 0;
   let thumbnail = '';
   let submitting = false;
+  let wasPcMode = false;
   const specScope = document.querySelector('#spec-scope');
   const bomScope = document.querySelector('#bom-scope');
+  const bomHint = document.querySelector('#bom-hint');
+  const typeHint = document.querySelector('#product-type-hint');
   const errorBox = document.querySelector('#editor-error');
 
   function showError(message) {
@@ -133,8 +145,18 @@
 
   function addVariant(initial = {}) {
     const key = initial.id ? 'v' + initial.id : 'n' + ++nextVariant;
-    const variant = {sku: '', variant_name: 'Mặc định', price: '', sale_price: '', ...initial,
-      components: (initial.components || []).map(c => ({component_variant_id: c.component_variant_id, quantity: c.quantity}))};
+    const components = (initial.components || []).map(c => ({component_variant_id: c.component_variant_id, quantity: c.quantity}));
+    const variant = {
+      sku: '',
+      variant_name: 'Mặc định',
+      price: '',
+      sale_price: '',
+      ...initial,
+      initialSku: initial.sku || '',
+      isExisting: !!initial.id,
+      hadBom: components.length > 0,
+      components
+    };
     variants.set(key, variant);
     readSpecs(key, initial.attributes);
     const row = document.querySelector('#variant-template').content.firstElementChild.cloneNode(true);
@@ -153,7 +175,10 @@
         } else {
           variant[field] = input.value;
           input.title = input.value;
-          if (field === 'sku' || field === 'variant_name') syncScopes();
+          if (field === 'sku' || field === 'variant_name') {
+            syncScopes();
+            if (field === 'sku' && fields.product_type.value === 'prebuilt_pc') renderBom();
+          }
         }
       });
       if (isMoney) {
@@ -177,10 +202,29 @@
     return row;
   }
 
+  function syncBomHint(variant) {
+    if (!bomHint) return;
+    if (!variant || fields.product_type.value !== 'prebuilt_pc') {
+      bomHint.hidden = true;
+      bomHint.textContent = '';
+      return;
+    }
+    const sameLegacySku = product?.product_type === 'prebuilt_pc' && variant.isExisting && variant.sku === variant.initialSku;
+    bomHint.hidden = false;
+    if (sameLegacySku && !variant.hadBom && !variant.components.length) {
+      bomHint.textContent = `SKU cũ (${variant.sku}) hiện chưa có BOM: có thể giữ nguyên SKU để sửa thông tin/ảnh (chưa mở bán online), hoặc thêm linh kiện BOM.`;
+    } else if (variant.isExisting && variant.hadBom) {
+      bomHint.textContent = `SKU ${variant.sku || 'này'} đang có ${variant.components.length} dòng BOM (bắt buộc giữ cấu hình linh kiện hợp lệ).`;
+    } else {
+      bomHint.textContent = 'SKU PC ráp sẵn mới, đổi mã SKU hoặc mới chuyển từ loại khác bắt buộc có ít nhất 1 linh kiện đang bán trong BOM.';
+    }
+  }
+
   function renderBom() {
     const body = document.querySelector('#bom-rows');
     body.replaceChildren();
     const variant = variants.get(bomScope.value);
+    syncBomHint(variant);
     if (!variant || fields.product_type.value !== 'prebuilt_pc') return;
     for (const item of variant.components) {
       const row = document.querySelector('#part-template').content.firstElementChild.cloneNode(true);
@@ -211,18 +255,53 @@
   function toggleBom() {
     const pc = fields.product_type.value === 'prebuilt_pc';
     document.querySelector('#bom-panel').hidden = !pc;
-    fields.has_serial.disabled = pc;
-    fields.warranty_months.readOnly = pc;
-    if (pc) {
+    if (pc && !wasPcMode) {
       fields.has_serial.dataset.previous = String(fields.has_serial.checked);
       fields.has_serial.checked = false;
       fields.warranty_months.dataset.previous = fields.warranty_months.value;
       fields.warranty_months.value = '0';
-    } else if (fields.warranty_months.dataset.previous) {
+    } else if (!pc && wasPcMode && fields.warranty_months.dataset.previous !== undefined) {
       fields.warranty_months.value = fields.warranty_months.dataset.previous;
       fields.has_serial.checked = fields.has_serial.dataset.previous === 'true';
     }
+    wasPcMode = pc;
+    fields.has_serial.disabled = pc;
+    fields.warranty_months.readOnly = pc;
     renderBom();
+  }
+
+  function syncProductTypes() {
+    const cid = fields.category_id.value;
+    const allowed = (cid && Array.isArray(allowedTypes[cid]) && allowedTypes[cid].length)
+      ? allowedTypes[cid]
+      : Object.keys(typeLabels);
+    const previous = fields.product_type.value;
+    fields.product_type.replaceChildren();
+    for (const key of allowed) {
+      if (typeLabels[key]) fields.product_type.add(new Option(typeLabels[key], key));
+    }
+    if (allowed.includes(previous)) {
+      fields.product_type.value = previous;
+    } else if (allowed.length) {
+      fields.product_type.value = allowed[0];
+    }
+    if (typeHint) {
+      typeHint.textContent = cid && allowed.length
+        ? 'Danh mục này cho phép: ' + allowed.map(k => typeLabels[k] || k).join(', ')
+        : 'Chọn danh mục để lọc loại sản phẩm hợp lệ.';
+    }
+    if (fields.product_type.value !== previous) {
+      toggleBom();
+    }
+  }
+
+  function resolvePhotoUrl(baseUrl, image) {
+    if (image?.resolved_url) return image.resolved_url;
+    const raw = String(image?.image_url || '');
+    if (!raw) return '';
+    if (/^(?:https?:)?\/\/|^data:/i.test(raw)) return raw;
+    const normalizedBase = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
+    return normalizedBase + raw.replace(/^\/+/, '');
   }
 
   function renderPhotos() {
@@ -255,15 +334,19 @@
   for (const variant of product?.variants || [{}]) addVariant(variant);
   for (const image of product?.images || []) {
     const key = 'i' + image.id;
-    photos.set(key, {src: base + image.image_url, label: product.name});
+    photos.set(key, {src: resolvePhotoUrl(base, image), label: product.name});
     if (image.is_thumbnail || !thumbnail) thumbnail = key;
   }
+  syncProductTypes();
   renderSpecs();
   renderPhotos();
   toggleBom();
   specScope.addEventListener('change', renderSpecs);
   bomScope.addEventListener('change', renderBom);
-  fields.category_id.addEventListener('change', renderSpecs);
+  fields.category_id.addEventListener('change', () => {
+    syncProductTypes();
+    renderSpecs();
+  });
   fields.product_type.addEventListener('change', toggleBom);
   document.querySelector('#add-variant').addEventListener('click', () => addVariant().querySelector('input').focus());
   document.querySelector('#add-part').addEventListener('click', () => {

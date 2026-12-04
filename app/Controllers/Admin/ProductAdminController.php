@@ -17,8 +17,12 @@ final class ProductAdminController
         if (Request::method() === 'POST') {
             try {
                 if (!Csrf::verify()) throw new DomainException('Phiên làm việc đã hết hạn. Vui lòng tải lại trang.');
-                $_SESSION['product_notice'] = ProductService::remove(Request::int('id', 0, 'post'),
-                    Request::string('intent', '', 'post'), Request::int('revision', -1, 'post'));
+                $_SESSION['product_notice'] = ProductService::remove(
+                    Request::int('id', 0, 'post'),
+                    Request::string('intent', '', 'post'),
+                    Request::int('revision', -1, 'post'),
+                    (int) $page['user']['id']
+                );
                 Response::redirect('admin/products.php', 303);
             } catch (DomainException $e) {
                 http_response_code(Csrf::verify() ? 422 : 403);
@@ -67,11 +71,29 @@ final class ProductAdminController
             $_SESSION['product_notice'] = $product ? 'Đã lưu thay đổi sản phẩm.' : 'Đã thêm sản phẩm.';
             Response::ok(['redirect' => url('admin/products.php')]);
         }
-        View::render('admin/product_form', $page + ProductEditor::options() + compact('product') + [
-            'editor' => ['product' => $product, 'attributes' => array_column(CategoryModel::attributes(), null, 'id'),
-                'byCategory' => ProductEditor::categoryAttributes(), 'requiredByCategory' => ProductEditor::requiredAttributes(),
-                'parts' => ProductEditor::components(), 'base' => asset('')],
-            'pageStyles' => ['css/admin-products.css'], 'pageScripts' => ['js/core/api.js', 'js/admin/product-form.js'],
+        $editorProduct = $product;
+        if ($editorProduct !== null && !empty($editorProduct['images'])) {
+            foreach ($editorProduct['images'] as $idx => $img) {
+                $rawUrl = (string) ($img['image_url'] ?? '');
+                $editorProduct['images'][$idx]['resolved_url'] = $rawUrl !== ''
+                    ? (preg_match('~^(?:https?:)?//|^data:~i', $rawUrl) ? $rawUrl : asset($rawUrl))
+                    : '';
+            }
+        }
+        $allowedTypes = ProductEditor::allowedTypesByCategory();
+        View::render('admin/product_form', $page + ProductEditor::options() + compact('product', 'allowedTypes') + [
+            'editor' => [
+                'product' => $editorProduct,
+                'attributes' => array_column(CategoryModel::attributes(), null, 'id'),
+                'byCategory' => ProductEditor::categoryAttributes(),
+                'requiredByCategory' => ProductEditor::requiredAttributes(),
+                'allowedTypes' => $allowedTypes,
+                'typeLabels' => ProductEditor::TYPES,
+                'parts' => ProductEditor::components($product),
+                'base' => asset(''),
+            ],
+            'pageStyles' => [$this->versionedAsset('css/admin-products.css')],
+            'pageScripts' => [$this->versionedAsset('js/core/api.js'), $this->versionedAsset('js/admin/product-form.js')],
         ], 'admin');
     }
 }

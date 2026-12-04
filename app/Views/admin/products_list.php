@@ -48,7 +48,7 @@ $postAction = url('admin/products.php' . ($activeFilters ? '?' . http_build_quer
             <td class="product-actions-cell">
                 <div class="row-actions">
                     <a class="ops-link" href="<?= e(url('admin/product-form.php?slug=' . rawurlencode($p['slug']))) ?>">Sửa</a>
-                    <?php if ($action === 'hide' || $action === 'delete'): ?>
+                    <?php if ($action === 'hide' || $action === 'soft_delete' || $action === 'delete'): ?>
                         <button type="button"
                             class="<?= $action === 'hide' ? 'row-action-hide' : 'row-action-delete' ?>"
                             data-bs-toggle="modal"
@@ -56,7 +56,8 @@ $postAction = url('admin/products.php' . ($activeFilters ? '?' . http_build_quer
                             data-id="<?= e($p['id']) ?>"
                             data-name="<?= e($p['name']) ?>"
                             data-revision="<?= e($p['revision'] ?? 0) ?>"
-                            data-intent="<?= e($action) ?>"><?= $action === 'hide' ? 'Ẩn' : 'Xóa' ?></button>
+                            data-history="<?= e(implode(' ', $removal['history_reasons'] ?? [])) ?>"
+                            data-intent="<?= e($action) ?>"><?= $action === 'hide' ? 'Ẩn' : ($action === 'soft_delete' ? 'Xóa mềm' : 'Xóa') ?></button>
                     <?php elseif ($action === 'blocked'): ?>
                         <span class="status-pill status-warning">Không thể xóa</span>
                     <?php endif; ?>
@@ -65,6 +66,9 @@ $postAction = url('admin/products.php' . ($activeFilters ? '?' . http_build_quer
                     <ul class="removal-reasons">
                         <?php foreach ($removal['reasons'] as $reason): ?>
                             <li><?= e($reason) ?></li>
+                        <?php endforeach; ?>
+                        <?php foreach ($removal['links'] ?? [] as $link): ?>
+                            <li><a class="ops-link" href="<?= e(url($link['href'])) ?>"><?= e($link['label']) ?></a></li>
                         <?php endforeach; ?>
                     </ul>
                 <?php endif; ?>

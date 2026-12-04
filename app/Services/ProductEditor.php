@@ -49,6 +49,11 @@ final class ProductEditor
         return array_reverse($rows);
     }
 
+    public static function allowedTypesByCategory(): array
+    {
+        return CategoryModel::allowedProductTypesMap();
+    }
+
     public static function options(): array
     {
         return [
@@ -58,17 +63,16 @@ final class ProductEditor
         ];
     }
 
-    public static function components(): array
+    public static function components(?array $product = null): array
     {
-        $slots = array_column(CategoryModel::all(), 'component_slot', 'id');
-        $parts = [];
-        foreach (ProductModel::all(false) as $p) {
-            if ($p['product_type'] !== 'component') continue;
-            $slot = $slots[$p['category_id']] ?? 'other';
-            foreach ($p['variants'] as $v) {
-                $parts[$v['id']] = ['id' => $v['id'], 'label' => $v['sku'] . ' · ' . $p['name'], 'slot' => $slot];
+        $extraIds = [];
+        foreach ($product['variants'] ?? [] as $variant) {
+            foreach ($variant['components'] ?? [] as $comp) {
+                if (!empty($comp['component_variant_id'])) {
+                    $extraIds[] = (int) $comp['component_variant_id'];
+                }
             }
         }
-        return $parts;
+        return ProductModel::componentVariantsForEditor($extraIds);
     }
 }

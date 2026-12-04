@@ -421,6 +421,8 @@ CREATE TABLE `orders` (
   `customer_name` VARCHAR(150) NOT NULL,
   `customer_phone` VARCHAR(20) NOT NULL,
   `shipping_address` VARCHAR(255) NULL,
+  `shipping_province` VARCHAR(100) NULL DEFAULT NULL COMMENT 'Snapshot tinh/thanh chuan hoa khi dat don online',
+  `shipping_district` VARCHAR(100) NULL DEFAULT NULL COMMENT 'Snapshot quan/huyen chuan hoa khi dat don online',
   `pos_claim_token_hash` CHAR(64) NULL COMMENT 'SHA-256 ma bi mat in tren hoa don POS vang lai de xac thuc bao hanh/nhan don',
   `checkout_token` CHAR(64) NULL DEFAULT NULL COMMENT 'SHA-256 token chong dat trung cho cung snapshot gio hang',
   `cart_version_snapshot` BIGINT UNSIGNED NULL DEFAULT NULL COMMENT 'Phien ban gio hang DB da tieu thu khi tao don online',
@@ -436,6 +438,7 @@ CREATE TABLE `orders` (
   UNIQUE KEY `uk_orders_customer_cart_ver` (`customer_id`, `cart_version_snapshot`),
   KEY `idx_orders_customer_status` (`customer_id`, `order_status`),
   KEY `idx_orders_created_channel` (`created_at`, `order_channel`),
+  KEY `idx_orders_location` (`order_channel`, `shipping_province`, `shipping_district`),
   CONSTRAINT `fk_orders_customer` FOREIGN KEY (`customer_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
   CONSTRAINT `fk_orders_staff` FOREIGN KEY (`staff_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
   CONSTRAINT `fk_orders_promotion` FOREIGN KEY (`promotion_id`) REFERENCES `promotions` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
@@ -1435,8 +1438,8 @@ INSERT INTO `flash_sale_items` (`flash_sale_id`, `variant_id`, `flash_price`, `q
 -- ============================================================================
 
 -- ---- DON #1: KH1 mua 1 bo PC rap san (Online, completed + paid, da xuat kho & thu tien) ----
-INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `promotion_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `paid_at`, `completed_at`, `created_at`) VALUES
-  ('ORD-20261201-0001', 'online', @u_kh1, @u_nv1, @promo_500k, 24990000.00, 500000.00, 0.00, 24490000.00, 'bank_transfer', 'paid', 'completed', 'Hoàng Quốc Bảo', '0912345678', '268 Lý Thường Kiệt, P.14, Q.10, TP.HCM', '2026-12-01 14:05:00', '2026-12-01 17:30:00', '2026-12-01 14:00:00');
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `promotion_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `paid_at`, `completed_at`, `created_at`) VALUES
+  ('ORD-20261201-0001', 'online', @u_kh1, @u_nv1, @promo_500k, 24990000.00, 500000.00, 0.00, 24490000.00, 'bank_transfer', 'paid', 'completed', 'Hoàng Quốc Bảo', '0912345678', '268 Lý Thường Kiệt, P.14, Q.10, TP.HCM', 'TP. Hồ Chí Minh', 'Quận 10', '2026-12-01 14:05:00', '2026-12-01 17:30:00', '2026-12-01 14:00:00');
 SET @ord1 = LAST_INSERT_ID();
 
 INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
@@ -1535,8 +1538,8 @@ INSERT INTO `financial_transactions` (`transaction_code`, `event_key`, `type`, `
   ('TC-20261202-004', CONCAT('sale:', @ord2), 'income', 'order_sale', 980000.00, @ord2, @u_nv1, 'Thu tiền mặt POS đơn ORD-20261202-0002', '2026-12-02 10:15:00');
 
 -- ---- DON #3: KH2 Online dang CONFIRMED (da giu hang reserved, CHUA xuat kho -> test huy confirmed) ----
-INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `created_at`) VALUES
-  ('ORD-20261202-0003', 'online', @u_kh2, @u_nv1, 2690000.00, 0.00, 30000.00, 2720000.00, 'cod', 'unpaid', 'confirmed', 'Đỗ Minh Anh', '0987654321', '105 Trần Thái Tông, Cầu Giấy, Hà Nội', '2026-12-02 11:00:00');
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `created_at`) VALUES
+  ('ORD-20261202-0003', 'online', @u_kh2, @u_nv1, 2690000.00, 0.00, 30000.00, 2720000.00, 'cod', 'unpaid', 'confirmed', 'Đỗ Minh Anh', '0987654321', '105 Trần Thái Tông, Cầu Giấy, Hà Nội', 'TP. Hà Nội', 'Cầu Giấy', '2026-12-02 11:00:00');
 SET @ord3 = LAST_INSERT_ID();
 
 INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
@@ -1548,8 +1551,8 @@ SET `status` = 'reserved', `order_item_id` = @oi3_mon
 WHERE `serial_code` = 'SN-MON200-001';
 
 -- ---- DON #4: KH2 Online dang PENDING (CHUA giu hang, CHUA tru ton -> test huy pending) ----
-INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `created_at`) VALUES
-  ('ORD-20261202-0004', 'online', @u_kh2, 890000.00, 0.00, 25000.00, 915000.00, 'cod', 'unpaid', 'pending', 'Đỗ Minh Anh', '0987654321', '105 Trần Thái Tông, Cầu Giấy, Hà Nội', '2026-12-02 11:30:00');
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `created_at`) VALUES
+  ('ORD-20261202-0004', 'online', @u_kh2, 890000.00, 0.00, 25000.00, 915000.00, 'cod', 'unpaid', 'pending', 'Đỗ Minh Anh', '0987654321', '105 Trần Thái Tông, Cầu Giấy, Hà Nội', 'TP. Hà Nội', 'Cầu Giấy', '2026-12-02 11:30:00');
 SET @ord4 = LAST_INSERT_ID();
 
 INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
@@ -8665,6 +8668,263 @@ FROM `product_serials` ps
 JOIN `inventory_receipt_items` iri
   ON iri.receipt_id = ps.import_receipt_id AND iri.variant_id = ps.variant_id
 WHERE ps.import_receipt_id IN (@pn3, @pn4);
+
+-- ============================================================================
+-- 9B. DU LIEU MAU TOP 5 KHACH HANG (KHOANG NGAY CO DINH: 2026-11-26 DEN 2026-11-30)
+-- ============================================================================
+-- Ky kiem thu co dinh theo completed_at: 2026-11-26 .. 2026-11-30
+-- Ket qua ky vong Top 5 (desc):
+--   1. kh3 (Trần Minh Khôi): 32.780.000 d (ORD-20261126-0001 + ORD-20261129-0002)
+--   2. kh4 (Nguyễn Thảo Vy): 27.890.000 d (ORD-20261127-0003)
+--   3. kh5 (Lê Hoàng Nam):   20.890.000 d (ORD-20261128-0004)
+--   4. kh6 (Phạm Gia Hân):   13.580.000 d (ORD-20261129-0005, tao 29/11, hoan tat 30/11)
+--   5. kh7 (Vũ Đức Thịnh):    9.680.000 d (ORD-20261130-0006; loai ORD-20261130-0009 vi completed 03/12)
+-- Ngoai Top 5 / loai tru:
+--   - kh2 (Đỗ Minh Anh):      5.440.000 d trong ky (loai ORD-20261125-0008 completed 25/11 truoc ky)
+--   - kh8 (Bùi Khánh Linh):   0 d tinh xep hang (ORD-20261127-0010 unpaid & ORD-20261128-0011 cancelled)
+
+INSERT INTO `users` (`role_id`, `full_name`, `email`, `phone`, `password_hash`, `status`) VALUES
+  (@role_kh, 'Trần Minh Khôi', 'kh3@pcstore.vn', '0913000003', @DEMO_PASS, 'active'),
+  (@role_kh, 'Nguyễn Thảo Vy', 'kh4@pcstore.vn', '0913000004', @DEMO_PASS, 'active'),
+  (@role_kh, 'Lê Hoàng Nam',   'kh5@pcstore.vn', '0913000005', @DEMO_PASS, 'active'),
+  (@role_kh, 'Phạm Gia Hân',   'kh6@pcstore.vn', '0913000006', @DEMO_PASS, 'active'),
+  (@role_kh, 'Vũ Đức Thịnh',   'kh7@pcstore.vn', '0913000007', @DEMO_PASS, 'active'),
+  (@role_kh, 'Bùi Khánh Linh', 'kh8@pcstore.vn', '0913000008', @DEMO_PASS, 'active');
+
+SET @u_kh3 = (SELECT id FROM users WHERE active_email = 'kh3@pcstore.vn');
+SET @u_kh4 = (SELECT id FROM users WHERE active_email = 'kh4@pcstore.vn');
+SET @u_kh5 = (SELECT id FROM users WHERE active_email = 'kh5@pcstore.vn');
+SET @u_kh6 = (SELECT id FROM users WHERE active_email = 'kh6@pcstore.vn');
+SET @u_kh7 = (SELECT id FROM users WHERE active_email = 'kh7@pcstore.vn');
+SET @u_kh8 = (SELECT id FROM users WHERE active_email = 'kh8@pcstore.vn');
+
+INSERT INTO `user_addresses` (`user_id`, `receiver_name`, `receiver_phone`, `province`, `district`, `ward`, `street_address`, `is_default`) VALUES
+  (@u_kh3, 'Trần Minh Khôi', '0913000003', 'TP. Hồ Chí Minh', 'Quận 1',   'Bến Nghé',     '12 Nguyễn Huệ',       1),
+  (@u_kh4, 'Nguyễn Thảo Vy', '0913000004', 'TP. Hồ Chí Minh', 'Quận 3',   'Phường 5',     '210 Võ Văn Tần',      1),
+  (@u_kh5, 'Lê Hoàng Nam',   '0913000005', 'TP. Hà Nội',      'Cầu Giấy', 'Dịch Vọng Hậu','45 Xuân Thủy',        1),
+  (@u_kh6, 'Phạm Gia Hân',   '0913000006', 'TP. Đà Nẵng',     'Hải Châu', 'Thạch Thang',  '78 Bạch Đằng',        1),
+  (@u_kh7, 'Vũ Đức Thịnh',   '0913000007', 'TP. Hồ Chí Minh', 'Quận 7',   'Tân Phú',      '101 Nguyễn Thị Thập', 1),
+  (@u_kh8, 'Bùi Khánh Linh', '0913000008', 'TP. Cần Thơ',     'Ninh Kiều','Hưng Lợi',     '88 Đường 30/4',       1);
+
+-- 1) kh3 - Don 1 (Online, completed + paid trong ky: 26/11)
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `paid_at`, `completed_at`, `created_at`) VALUES
+  ('ORD-20261126-0001', 'online', @u_kh3, @u_nv1, 16990000.00, 0.00, 0.00, 16990000.00, 'bank_transfer', 'paid', 'completed', 'Trần Minh Khôi', '0913000003', '12 Nguyễn Huệ, Bến Nghé, Q.1, TP.HCM', 'TP. Hồ Chí Minh', 'Quận 1', '2026-11-26 10:05:00', '2026-11-26 16:00:00', '2026-11-26 10:00:00');
+SET @ord_t1 = LAST_INSERT_ID();
+INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
+  (@ord_t1, @nv_12, 'component', 'Card màn hình MSI GeForce RTX 5060 Ti Shadow 2X OC Plus 8GB', 'VGA-128', 1, 16990000.00, 16990000.00, 36);
+SET @oi_t1 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipts` (`receipt_code`, `receipt_type`, `reason`, `order_id`, `created_by`, `total_amount`, `note`, `receipt_date`) VALUES
+  ('PX-20261126-001', 'export', 'order_sale', @ord_t1, @u_nv1, 13590000.00, 'Xuất bán đơn ORD-20261126-0001', '2026-11-26 11:00:00');
+SET @px_t1 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipt_items` (`receipt_id`, `variant_id`, `order_item_id`, `quantity`, `unit_cost`, `line_total`) VALUES
+  (@px_t1, @nv_12, @oi_t1, 1, 13590000.00, 13590000.00);
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t1, `warranty_start_date` = '2026-11-26', `warranty_end_date` = '2029-11-26' WHERE `serial_code` = 'SN-VGA-128-001';
+INSERT INTO `inventory_receipt_item_serials` (`receipt_item_id`, `serial_id`, `variant_id`)
+SELECT iri.id, ps.id, ps.variant_id FROM `inventory_receipt_items` iri JOIN `product_serials` ps ON ps.order_item_id = iri.order_item_id AND ps.variant_id = iri.variant_id WHERE iri.receipt_id = @px_t1;
+INSERT INTO `financial_transactions` (`transaction_code`, `event_key`, `type`, `category`, `amount`, `order_id`, `created_by`, `description`, `transaction_date`) VALUES
+  ('TC-20261126-001', CONCAT('sale:', @ord_t1), 'income', 'order_sale', 16990000.00, @ord_t1, @u_nv1, 'Thu tiền đơn hàng Online ORD-20261126-0001', '2026-11-26 10:05:00');
+
+-- 2) kh3 - Don 2 (POS tai quay, completed + paid trong ky: 29/11)
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `paid_at`, `completed_at`, `created_at`) VALUES
+  ('ORD-20261129-0002', 'offline_pos', @u_kh3, @u_nv1, 15790000.00, 0.00, 0.00, 15790000.00, 'cash', 'paid', 'completed', 'Trần Minh Khôi', '0913000003', NULL, NULL, NULL, '2026-11-29 11:20:00', '2026-11-29 11:20:00', '2026-11-29 11:20:00');
+SET @ord_t2 = LAST_INSERT_ID();
+INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
+  (@ord_t2, @nv_21, 'component', 'Bo mạch chủ ASUS ROG Strix Z890-E GAMING WIFI (DDR5)', 'MAIN-127', 1, 15790000.00, 15790000.00, 36);
+SET @oi_t2 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipts` (`receipt_code`, `receipt_type`, `reason`, `order_id`, `created_by`, `total_amount`, `note`, `receipt_date`) VALUES
+  ('PX-20261129-001', 'export', 'order_sale', @ord_t2, @u_nv1, 12630000.00, 'Xuất bán POS đơn ORD-20261129-0002', '2026-11-29 11:20:00');
+SET @px_t2 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipt_items` (`receipt_id`, `variant_id`, `order_item_id`, `quantity`, `unit_cost`, `line_total`) VALUES
+  (@px_t2, @nv_21, @oi_t2, 1, 12630000.00, 12630000.00);
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t2, `warranty_start_date` = '2026-11-29', `warranty_end_date` = '2029-11-29' WHERE `serial_code` = 'SN-MAIN-127-001';
+INSERT INTO `inventory_receipt_item_serials` (`receipt_item_id`, `serial_id`, `variant_id`)
+SELECT iri.id, ps.id, ps.variant_id FROM `inventory_receipt_items` iri JOIN `product_serials` ps ON ps.order_item_id = iri.order_item_id AND ps.variant_id = iri.variant_id WHERE iri.receipt_id = @px_t2;
+INSERT INTO `financial_transactions` (`transaction_code`, `event_key`, `type`, `category`, `amount`, `order_id`, `created_by`, `description`, `transaction_date`) VALUES
+  ('TC-20261129-001', CONCAT('sale:', @ord_t2), 'income', 'order_sale', 15790000.00, @ord_t2, @u_nv1, 'Thu tiền mặt POS đơn ORD-20261129-0002', '2026-11-29 11:20:00');
+
+-- 3) kh4 - Online completed + paid trong ky (27/11)
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `paid_at`, `completed_at`, `created_at`) VALUES
+  ('ORD-20261127-0003', 'online', @u_kh4, @u_nv1, 27890000.00, 0.00, 0.00, 27890000.00, 'bank_transfer', 'paid', 'completed', 'Nguyễn Thảo Vy', '0913000004', '210 Võ Văn Tần, Phường 5, Quận 3, TP. Hồ Chí Minh', 'TP. Hồ Chí Minh', 'Quận 3', '2026-11-27 09:35:00', '2026-11-27 17:15:00', '2026-11-27 09:30:00');
+SET @ord_t3 = LAST_INSERT_ID();
+INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
+  (@ord_t3, @nv_7, 'component', 'Bo mạch chủ ASUS ROG Strix Z890-F GAMING WIFI (DDR5)', 'MAIN-128', 1, 13990000.00, 13990000.00, 36),
+  (@ord_t3, @nv_6, 'component', 'RAM G.Skill Trident Z5 Neo RGB 32GB DDR5 6400MHz (2x16GB, CL32, Black, F5-6400J3239G16GX2-TZ5NR)', 'RAM-128', 1, 13900000.00, 13900000.00, 36);
+SET @oi_t3a = (SELECT id FROM order_items WHERE order_id = @ord_t3 AND variant_id = @nv_7);
+SET @oi_t3b = (SELECT id FROM order_items WHERE order_id = @ord_t3 AND variant_id = @nv_6);
+INSERT INTO `inventory_receipts` (`receipt_code`, `receipt_type`, `reason`, `order_id`, `created_by`, `total_amount`, `note`, `receipt_date`) VALUES
+  ('PX-20261127-001', 'export', 'order_sale', @ord_t3, @u_nv1, 22310000.00, 'Xuất bán đơn ORD-20261127-0003', '2026-11-27 11:00:00');
+SET @px_t3 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipt_items` (`receipt_id`, `variant_id`, `order_item_id`, `quantity`, `unit_cost`, `line_total`) VALUES
+  (@px_t3, @nv_7, @oi_t3a, 1, 11190000.00, 11190000.00),
+  (@px_t3, @nv_6, @oi_t3b, 1, 11120000.00, 11120000.00);
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t3a, `warranty_start_date` = '2026-11-27', `warranty_end_date` = '2029-11-27' WHERE `serial_code` = 'SN-MAIN-128-001';
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t3b, `warranty_start_date` = '2026-11-27', `warranty_end_date` = '2029-11-27' WHERE `serial_code` = 'SN-RAM-128-001';
+INSERT INTO `inventory_receipt_item_serials` (`receipt_item_id`, `serial_id`, `variant_id`)
+SELECT iri.id, ps.id, ps.variant_id FROM `inventory_receipt_items` iri JOIN `product_serials` ps ON ps.order_item_id = iri.order_item_id AND ps.variant_id = iri.variant_id WHERE iri.receipt_id = @px_t3;
+INSERT INTO `financial_transactions` (`transaction_code`, `event_key`, `type`, `category`, `amount`, `order_id`, `created_by`, `description`, `transaction_date`) VALUES
+  ('TC-20261127-001', CONCAT('sale:', @ord_t3), 'income', 'order_sale', 27890000.00, @ord_t3, @u_nv1, 'Thu tiền đơn hàng Online ORD-20261127-0003', '2026-11-27 09:35:00');
+
+-- 4) kh5 - Online completed + paid trong ky (28/11)
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `paid_at`, `completed_at`, `created_at`) VALUES
+  ('ORD-20261128-0004', 'online', @u_kh5, @u_nv1, 20890000.00, 0.00, 0.00, 20890000.00, 'vnpay', 'paid', 'completed', 'Lê Hoàng Nam', '0913000005', '45 Xuân Thủy, Dịch Vọng Hậu, Cầu Giấy, Hà Nội', 'TP. Hà Nội', 'Cầu Giấy', '2026-11-28 08:45:00', '2026-11-28 15:40:00', '2026-11-28 08:40:00');
+SET @ord_t4 = LAST_INSERT_ID();
+INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
+  (@ord_t4, @nv_20, 'component', 'RAM G.Skill Ripjaws M5 Neo RGB 32GB DDR5 6000MHz (2x16GB, CL36, Black, F5-6000J3636F16GX2-RM5NRK)', 'RAM-127', 1, 12700000.00, 12700000.00, 36),
+  (@ord_t4, @nv_16, 'component', 'Ổ cứng SSD Kingston Fury Renegade G5 1TB M.2 PCIe Gen5 x4 (SFYR2S/1T0) – Đọc 14200MB/s, Ghi 11000MB/s', 'SSD-127', 1, 8190000.00, 8190000.00, 60);
+SET @oi_t4a = (SELECT id FROM order_items WHERE order_id = @ord_t4 AND variant_id = @nv_20);
+SET @oi_t4b = (SELECT id FROM order_items WHERE order_id = @ord_t4 AND variant_id = @nv_16);
+INSERT INTO `inventory_receipts` (`receipt_code`, `receipt_type`, `reason`, `order_id`, `created_by`, `total_amount`, `note`, `receipt_date`) VALUES
+  ('PX-20261128-001', 'export', 'order_sale', @ord_t4, @u_nv1, 16710000.00, 'Xuất bán đơn ORD-20261128-0004', '2026-11-28 10:15:00');
+SET @px_t4 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipt_items` (`receipt_id`, `variant_id`, `order_item_id`, `quantity`, `unit_cost`, `line_total`) VALUES
+  (@px_t4, @nv_20, @oi_t4a, 1, 10160000.00, 10160000.00),
+  (@px_t4, @nv_16, @oi_t4b, 1,  6550000.00,  6550000.00);
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t4a, `warranty_start_date` = '2026-11-28', `warranty_end_date` = '2029-11-28' WHERE `serial_code` = 'SN-RAM-127-001';
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t4b, `warranty_start_date` = '2026-11-28', `warranty_end_date` = '2031-11-28' WHERE `serial_code` = 'SN-SSD-127-001';
+INSERT INTO `inventory_receipt_item_serials` (`receipt_item_id`, `serial_id`, `variant_id`)
+SELECT iri.id, ps.id, ps.variant_id FROM `inventory_receipt_items` iri JOIN `product_serials` ps ON ps.order_item_id = iri.order_item_id AND ps.variant_id = iri.variant_id WHERE iri.receipt_id = @px_t4;
+INSERT INTO `financial_transactions` (`transaction_code`, `event_key`, `type`, `category`, `amount`, `order_id`, `created_by`, `description`, `transaction_date`) VALUES
+  ('TC-20261128-001', CONCAT('sale:', @ord_t4), 'income', 'order_sale', 20890000.00, @ord_t4, @u_nv1, 'Thu tiền đơn hàng Online ORD-20261128-0004', '2026-11-28 08:45:00');
+
+-- 5) kh6 - Online tao 29/11, completed + paid 30/11 (trong ky)
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `paid_at`, `completed_at`, `created_at`) VALUES
+  ('ORD-20261129-0005', 'online', @u_kh6, @u_nv1, 13580000.00, 0.00, 0.00, 13580000.00, 'cod', 'paid', 'completed', 'Phạm Gia Hân', '0913000006', '78 Bạch Đằng, Thạch Thang, Hải Châu, Đà Nẵng', 'TP. Đà Nẵng', 'Hải Châu', '2026-11-30 10:30:00', '2026-11-30 10:30:00', '2026-11-29 19:00:00');
+SET @ord_t5 = LAST_INSERT_ID();
+INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
+  (@ord_t5, @nv_10, 'component', 'CPU Intel Core Ultra 7 265K Tray New(Up 5.5GHz, 20 Nhân 20 Luồng, Arrow Lake-S)', 'CPU-128', 1, 6990000.00, 6990000.00, 36),
+  (@ord_t5, @nv_26, 'component', 'Card màn hình ASUS Dual GeForce RTX 2060 OC EVO 6GB GDDR6 (DUAL-RTX2060-O6G-EVO)', 'VGA-127', 1, 6590000.00, 6590000.00, 36);
+SET @oi_t5a = (SELECT id FROM order_items WHERE order_id = @ord_t5 AND variant_id = @nv_10);
+SET @oi_t5b = (SELECT id FROM order_items WHERE order_id = @ord_t5 AND variant_id = @nv_26);
+INSERT INTO `inventory_receipts` (`receipt_code`, `receipt_type`, `reason`, `order_id`, `created_by`, `total_amount`, `note`, `receipt_date`) VALUES
+  ('PX-20261129-002', 'export', 'order_sale', @ord_t5, @u_nv1, 10860000.00, 'Xuất bán đơn ORD-20261129-0005', '2026-11-30 08:30:00');
+SET @px_t5 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipt_items` (`receipt_id`, `variant_id`, `order_item_id`, `quantity`, `unit_cost`, `line_total`) VALUES
+  (@px_t5, @nv_10, @oi_t5a, 1, 5590000.00, 5590000.00),
+  (@px_t5, @nv_26, @oi_t5b, 1, 5270000.00, 5270000.00);
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t5a, `warranty_start_date` = '2026-11-30', `warranty_end_date` = '2029-11-30' WHERE `serial_code` = 'SN-CPU-128-001';
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t5b, `warranty_start_date` = '2026-11-30', `warranty_end_date` = '2029-11-30' WHERE `serial_code` = 'SN-VGA-127-001';
+INSERT INTO `inventory_receipt_item_serials` (`receipt_item_id`, `serial_id`, `variant_id`)
+SELECT iri.id, ps.id, ps.variant_id FROM `inventory_receipt_items` iri JOIN `product_serials` ps ON ps.order_item_id = iri.order_item_id AND ps.variant_id = iri.variant_id WHERE iri.receipt_id = @px_t5;
+INSERT INTO `financial_transactions` (`transaction_code`, `event_key`, `type`, `category`, `amount`, `order_id`, `created_by`, `description`, `transaction_date`) VALUES
+  ('TC-20261130-001', CONCAT('sale:', @ord_t5), 'income', 'order_sale', 13580000.00, @ord_t5, @u_nv1, 'Thu tiền COD đơn ORD-20261129-0005', '2026-11-30 10:30:00');
+
+-- 6) kh7 - Online completed + paid trong ky (30/11)
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `paid_at`, `completed_at`, `created_at`) VALUES
+  ('ORD-20261130-0006', 'online', @u_kh7, @u_nv1, 9680000.00, 0.00, 0.00, 9680000.00, 'momo', 'paid', 'completed', 'Vũ Đức Thịnh', '0913000007', '101 Nguyễn Thị Thập, Tân Phú, Q.7, TP.HCM', 'TP. Hồ Chí Minh', 'Quận 7', '2026-11-30 11:10:00', '2026-11-30 18:00:00', '2026-11-30 11:05:00');
+SET @ord_t6 = LAST_INSERT_ID();
+INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
+  (@ord_t6, @nv_34, 'component', 'RAM Kingston 16GB (16x1) DDR5 Bus 5600 Fury BEAST (KF556C40BB-16WP)', 'RAM-126', 1, 5890000.00, 5890000.00, 36),
+  (@ord_t6, @nv_2,  'component', 'Ổ cứng SSD ADATA LEGEND 860 1TB M.2 2280 PCIe Gen4x4 (Đọc 6000MB/s, Ghi 5000MB/s)', 'SSD-128', 1, 3790000.00, 3790000.00, 60);
+SET @oi_t6a = (SELECT id FROM order_items WHERE order_id = @ord_t6 AND variant_id = @nv_34);
+SET @oi_t6b = (SELECT id FROM order_items WHERE order_id = @ord_t6 AND variant_id = @nv_2);
+INSERT INTO `inventory_receipts` (`receipt_code`, `receipt_type`, `reason`, `order_id`, `created_by`, `total_amount`, `note`, `receipt_date`) VALUES
+  ('PX-20261130-001', 'export', 'order_sale', @ord_t6, @u_nv1, 7740000.00, 'Xuất bán đơn ORD-20261130-0006', '2026-11-30 13:30:00');
+SET @px_t6 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipt_items` (`receipt_id`, `variant_id`, `order_item_id`, `quantity`, `unit_cost`, `line_total`) VALUES
+  (@px_t6, @nv_34, @oi_t6a, 1, 4710000.00, 4710000.00),
+  (@px_t6, @nv_2,  @oi_t6b, 1, 3030000.00, 3030000.00);
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t6a, `warranty_start_date` = '2026-11-30', `warranty_end_date` = '2029-11-30' WHERE `serial_code` = 'SN-RAM-126-001';
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t6b, `warranty_start_date` = '2026-11-30', `warranty_end_date` = '2031-11-30' WHERE `serial_code` = 'SN-SSD-128-001';
+INSERT INTO `inventory_receipt_item_serials` (`receipt_item_id`, `serial_id`, `variant_id`)
+SELECT iri.id, ps.id, ps.variant_id FROM `inventory_receipt_items` iri JOIN `product_serials` ps ON ps.order_item_id = iri.order_item_id AND ps.variant_id = iri.variant_id WHERE iri.receipt_id = @px_t6;
+INSERT INTO `financial_transactions` (`transaction_code`, `event_key`, `type`, `category`, `amount`, `order_id`, `created_by`, `description`, `transaction_date`) VALUES
+  ('TC-20261130-002', CONCAT('sale:', @ord_t6), 'income', 'order_sale', 9680000.00, @ord_t6, @u_nv1, 'Thu tiền MoMo đơn ORD-20261130-0006', '2026-11-30 11:10:00');
+
+-- 7) kh2 - Don thu 6 du dieu kien trong ky (ngoai Top 5: 5.440.000 d)
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `paid_at`, `completed_at`, `created_at`) VALUES
+  ('ORD-20261128-0007', 'online', @u_kh2, @u_nv1, 5440000.00, 0.00, 0.00, 5440000.00, 'bank_transfer', 'paid', 'completed', 'Đỗ Minh Anh', '0987654321', '105 Trần Thái Tông, Dịch Vọng, Cầu Giấy, TP. Hà Nội', 'TP. Hà Nội', 'Cầu Giấy', '2026-11-28 13:05:00', '2026-11-28 19:20:00', '2026-11-28 13:00:00');
+SET @ord_t7 = LAST_INSERT_ID();
+INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
+  (@ord_t7, @nv_8, 'gear', 'Chuột ASUS ROG KERIS II ACE Wireless Black', 'MS-128', 1, 3150000.00, 3150000.00, 24),
+  (@ord_t7, @nv_9, 'gear', 'Bàn phím không dây Logitech Alto Keys K98M Graphite', 'KB-128', 1, 2290000.00, 2290000.00, 24);
+SET @oi_t7a = (SELECT id FROM order_items WHERE order_id = @ord_t7 AND variant_id = @nv_8);
+SET @oi_t7b = (SELECT id FROM order_items WHERE order_id = @ord_t7 AND variant_id = @nv_9);
+INSERT INTO `inventory_receipts` (`receipt_code`, `receipt_type`, `reason`, `order_id`, `created_by`, `total_amount`, `note`, `receipt_date`) VALUES
+  ('PX-20261128-002', 'export', 'order_sale', @ord_t7, @u_nv1, 4350000.00, 'Xuất bán đơn ORD-20261128-0007', '2026-11-28 14:30:00');
+SET @px_t7 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipt_items` (`receipt_id`, `variant_id`, `order_item_id`, `quantity`, `unit_cost`, `line_total`) VALUES
+  (@px_t7, @nv_8, @oi_t7a, 1, 2520000.00, 2520000.00),
+  (@px_t7, @nv_9, @oi_t7b, 1, 1830000.00, 1830000.00);
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t7a, `warranty_start_date` = '2026-11-28', `warranty_end_date` = '2028-11-28' WHERE `serial_code` = 'SN-MS-128-001';
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t7b, `warranty_start_date` = '2026-11-28', `warranty_end_date` = '2028-11-28' WHERE `serial_code` = 'SN-KB-128-001';
+INSERT INTO `inventory_receipt_item_serials` (`receipt_item_id`, `serial_id`, `variant_id`)
+SELECT iri.id, ps.id, ps.variant_id FROM `inventory_receipt_items` iri JOIN `product_serials` ps ON ps.order_item_id = iri.order_item_id AND ps.variant_id = iri.variant_id WHERE iri.receipt_id = @px_t7;
+INSERT INTO `financial_transactions` (`transaction_code`, `event_key`, `type`, `category`, `amount`, `order_id`, `created_by`, `description`, `transaction_date`) VALUES
+  ('TC-20261128-002', CONCAT('sale:', @ord_t7), 'income', 'order_sale', 5440000.00, @ord_t7, @u_nv1, 'Thu tiền đơn hàng Online ORD-20261128-0007', '2026-11-28 13:05:00');
+
+-- 8) kh2 - Don ngoai ky TRUOC (hoan tat 25/11, bi loai khoi ky 26/11..30/11)
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `paid_at`, `completed_at`, `created_at`) VALUES
+  ('ORD-20261125-0008', 'online', @u_kh2, @u_nv1, 16990000.00, 0.00, 0.00, 16990000.00, 'bank_transfer', 'paid', 'completed', 'Đỗ Minh Anh', '0987654321', '105 Trần Thái Tông, Dịch Vọng, Cầu Giấy, TP. Hà Nội', 'TP. Hà Nội', 'Cầu Giấy', '2026-11-25 14:10:00', '2026-11-25 18:00:00', '2026-11-25 14:00:00');
+SET @ord_t8 = LAST_INSERT_ID();
+INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
+  (@ord_t8, @nv_12, 'component', 'Card màn hình MSI GeForce RTX 5060 Ti Shadow 2X OC Plus 8GB', 'VGA-128', 1, 16990000.00, 16990000.00, 36);
+SET @oi_t8 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipts` (`receipt_code`, `receipt_type`, `reason`, `order_id`, `created_by`, `total_amount`, `note`, `receipt_date`) VALUES
+  ('PX-20261125-001', 'export', 'order_sale', @ord_t8, @u_nv1, 13590000.00, 'Xuất bán đơn ORD-20261125-0008', '2026-11-25 15:00:00');
+SET @px_t8 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipt_items` (`receipt_id`, `variant_id`, `order_item_id`, `quantity`, `unit_cost`, `line_total`) VALUES
+  (@px_t8, @nv_12, @oi_t8, 1, 13590000.00, 13590000.00);
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t8, `warranty_start_date` = '2026-11-25', `warranty_end_date` = '2029-11-25' WHERE `serial_code` = 'SN-VGA-128-002';
+INSERT INTO `inventory_receipt_item_serials` (`receipt_item_id`, `serial_id`, `variant_id`)
+SELECT iri.id, ps.id, ps.variant_id FROM `inventory_receipt_items` iri JOIN `product_serials` ps ON ps.order_item_id = iri.order_item_id AND ps.variant_id = iri.variant_id WHERE iri.receipt_id = @px_t8;
+INSERT INTO `financial_transactions` (`transaction_code`, `event_key`, `type`, `category`, `amount`, `order_id`, `created_by`, `description`, `transaction_date`) VALUES
+  ('TC-20261125-005', CONCAT('sale:', @ord_t8), 'income', 'order_sale', 16990000.00, @ord_t8, @u_nv1, 'Thu tiền đơn hàng Online ORD-20261125-0008', '2026-11-25 14:10:00');
+
+-- 9) kh7 - Don tao 30/11 nhung completed + paid SAU ky (03/12, kiem chung loc theo ngay hoan tat)
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `paid_at`, `completed_at`, `created_at`) VALUES
+  ('ORD-20261130-0009', 'online', @u_kh7, @u_nv1, 1350000.00, 0.00, 0.00, 1350000.00, 'cod', 'paid', 'completed', 'Vũ Đức Thịnh', '0913000007', '101 Nguyễn Thị Thập, Tân Phú, Q.7, TP.HCM', 'TP. Hồ Chí Minh', 'Quận 7', '2026-12-03 10:00:00', '2026-12-03 10:00:00', '2026-11-30 22:00:00');
+SET @ord_t9 = LAST_INSERT_ID();
+INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
+  (@ord_t9, @nv_24, 'component', 'CPU Intel Core i3-10105F (3.7GHz turbo 4.4Ghz | 4 Nhân 8 Luồng | 6MB Cache | 65W)', 'CPU-127', 1, 1350000.00, 1350000.00, 36);
+SET @oi_t9 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipts` (`receipt_code`, `receipt_type`, `reason`, `order_id`, `created_by`, `total_amount`, `note`, `receipt_date`) VALUES
+  ('PX-20261203-001', 'export', 'order_sale', @ord_t9, @u_nv1, 1080000.00, 'Xuất bán đơn ORD-20261130-0009', '2026-12-01 09:00:00');
+SET @px_t9 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipt_items` (`receipt_id`, `variant_id`, `order_item_id`, `quantity`, `unit_cost`, `line_total`) VALUES
+  (@px_t9, @nv_24, @oi_t9, 1, 1080000.00, 1080000.00);
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t9, `warranty_start_date` = '2026-12-03', `warranty_end_date` = '2029-12-03' WHERE `serial_code` = 'SN-CPU-127-001';
+INSERT INTO `inventory_receipt_item_serials` (`receipt_item_id`, `serial_id`, `variant_id`)
+SELECT iri.id, ps.id, ps.variant_id FROM `inventory_receipt_items` iri JOIN `product_serials` ps ON ps.order_item_id = iri.order_item_id AND ps.variant_id = iri.variant_id WHERE iri.receipt_id = @px_t9;
+INSERT INTO `financial_transactions` (`transaction_code`, `event_key`, `type`, `category`, `amount`, `order_id`, `created_by`, `description`, `transaction_date`) VALUES
+  ('TC-20261203-001', CONCAT('sale:', @ord_t9), 'income', 'order_sale', 1350000.00, @ord_t9, @u_nv1, 'Thu tiền COD đơn ORD-20261130-0009', '2026-12-03 10:00:00');
+
+-- 10) kh8 - Don completed nhung CHUA THANH TOAN trong ky (bi loai khoi Top 5)
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `paid_at`, `completed_at`, `created_at`) VALUES
+  ('ORD-20261127-0010', 'online', @u_kh8, @u_nv1, 13990000.00, 0.00, 0.00, 13990000.00, 'cod', 'unpaid', 'completed', 'Bùi Khánh Linh', '0913000008', '88 Đường 30/4, Hưng Lợi, Ninh Kiều, Cần Thơ', 'TP. Cần Thơ', 'Ninh Kiều', NULL, '2026-11-27 16:00:00', '2026-11-27 10:00:00');
+SET @ord_t10 = LAST_INSERT_ID();
+INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
+  (@ord_t10, @nv_7, 'component', 'Bo mạch chủ ASUS ROG Strix Z890-F GAMING WIFI (DDR5)', 'MAIN-128', 1, 13990000.00, 13990000.00, 36);
+SET @oi_t10 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipts` (`receipt_code`, `receipt_type`, `reason`, `order_id`, `created_by`, `total_amount`, `note`, `receipt_date`) VALUES
+  ('PX-20261127-002', 'export', 'order_sale', @ord_t10, @u_nv1, 11190000.00, 'Xuất bán COD chờ đối soát đơn ORD-20261127-0010', '2026-11-27 12:00:00');
+SET @px_t10 = LAST_INSERT_ID();
+INSERT INTO `inventory_receipt_items` (`receipt_id`, `variant_id`, `order_item_id`, `quantity`, `unit_cost`, `line_total`) VALUES
+  (@px_t10, @nv_7, @oi_t10, 1, 11190000.00, 11190000.00);
+UPDATE `product_serials` SET `status` = 'sold', `order_item_id` = @oi_t10, `warranty_start_date` = '2026-11-27', `warranty_end_date` = '2029-11-27' WHERE `serial_code` = 'SN-MAIN-128-002';
+INSERT INTO `inventory_receipt_item_serials` (`receipt_item_id`, `serial_id`, `variant_id`)
+SELECT iri.id, ps.id, ps.variant_id FROM `inventory_receipt_items` iri JOIN `product_serials` ps ON ps.order_item_id = iri.order_item_id AND ps.variant_id = iri.variant_id WHERE iri.receipt_id = @px_t10;
+
+-- 11) kh8 - Don DA HUY trong ky (bi loai khoi Top 5, khong xuat kho/thu tien)
+INSERT INTO `orders` (`order_code`, `order_channel`, `customer_id`, `staff_id`, `subtotal`, `discount_amount`, `shipping_fee`, `total_amount`, `payment_method`, `payment_status`, `order_status`, `customer_name`, `customer_phone`, `shipping_address`, `shipping_province`, `shipping_district`, `paid_at`, `completed_at`, `created_at`) VALUES
+  ('ORD-20261128-0011', 'online', @u_kh8, NULL, 6590000.00, 0.00, 0.00, 6590000.00, 'cod', 'unpaid', 'cancelled', 'Bùi Khánh Linh', '0913000008', '88 Đường 30/4, Hưng Lợi, Ninh Kiều, Cần Thơ', 'TP. Cần Thơ', 'Ninh Kiều', NULL, NULL, '2026-11-28 12:00:00');
+SET @ord_t11 = LAST_INSERT_ID();
+INSERT INTO `order_items` (`order_id`, `variant_id`, `product_type_snapshot`, `product_name_snapshot`, `sku_snapshot`, `quantity`, `unit_price`, `line_total`, `warranty_months`) VALUES
+  (@ord_t11, @nv_26, 'component', 'Card màn hình ASUS Dual GeForce RTX 2060 OC EVO 6GB GDDR6 (DUAL-RTX2060-O6G-EVO)', 'VGA-127', 1, 6590000.00, 6590000.00, 36);
+
+-- Dong bo ton kho `product_variants.stock_quantity` theo dung so luong da xuat ban
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 2 WHERE `id` = @nv_12;
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 1 WHERE `id` = @nv_21;
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 2 WHERE `id` = @nv_7;
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 1 WHERE `id` = @nv_6;
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 1 WHERE `id` = @nv_20;
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 1 WHERE `id` = @nv_16;
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 1 WHERE `id` = @nv_10;
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 1 WHERE `id` = @nv_26;
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 1 WHERE `id` = @nv_34;
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 1 WHERE `id` = @nv_2;
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 1 WHERE `id` = @nv_8;
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 1 WHERE `id` = @nv_9;
+UPDATE `product_variants` SET `stock_quantity` = `stock_quantity` - 1 WHERE `id` = @nv_24;
 
 
 -- 10. Danh mục trưng bày Phong Vũ và bộ lọc PC (2026-12-03)

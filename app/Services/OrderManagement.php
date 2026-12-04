@@ -113,31 +113,168 @@ final class OrderManagement
         ]);
     }
 
+    private const PROVINCE_ALIASES = [
+        'tp.hcm' => 'TP. Hồ Chí Minh',
+        'tp hcm' => 'TP. Hồ Chí Minh',
+        'tphcm' => 'TP. Hồ Chí Minh',
+        'tp. hcm' => 'TP. Hồ Chí Minh',
+        'tp. hồ chí minh' => 'TP. Hồ Chí Minh',
+        'tp hồ chí minh' => 'TP. Hồ Chí Minh',
+        'thành phố hồ chí minh' => 'TP. Hồ Chí Minh',
+        'hồ chí minh' => 'TP. Hồ Chí Minh',
+        'ho chi minh' => 'TP. Hồ Chí Minh',
+        'tp. ho chi minh' => 'TP. Hồ Chí Minh',
+        'tp ho chi minh' => 'TP. Hồ Chí Minh',
+        'thanh pho ho chi minh' => 'TP. Hồ Chí Minh',
+        'hà nội' => 'TP. Hà Nội',
+        'tp. hà nội' => 'TP. Hà Nội',
+        'tp hà nội' => 'TP. Hà Nội',
+        'thành phố hà nội' => 'TP. Hà Nội',
+        'hn' => 'TP. Hà Nội',
+        'tp.hn' => 'TP. Hà Nội',
+        'tp hn' => 'TP. Hà Nội',
+        'ha noi' => 'TP. Hà Nội',
+        'tp. ha noi' => 'TP. Hà Nội',
+        'tp ha noi' => 'TP. Hà Nội',
+        'thanh pho ha noi' => 'TP. Hà Nội',
+        'đà nẵng' => 'TP. Đà Nẵng',
+        'tp. đà nẵng' => 'TP. Đà Nẵng',
+        'tp đà nẵng' => 'TP. Đà Nẵng',
+        'thành phố đà nẵng' => 'TP. Đà Nẵng',
+        'hải phòng' => 'TP. Hải Phòng',
+        'tp. hải phòng' => 'TP. Hải Phòng',
+        'tp hải phòng' => 'TP. Hải Phòng',
+        'thành phố hải phòng' => 'TP. Hải Phòng',
+        'cần thơ' => 'TP. Cần Thơ',
+        'tp. cần thơ' => 'TP. Cần Thơ',
+        'tp cần thơ' => 'TP. Cần Thơ',
+        'thành phố cần thơ' => 'TP. Cần Thơ',
+    ];
+
+    public static function normalizeProvince(string $raw): string
+    {
+        $clean = trim((string) preg_replace('/\s+/u', ' ', $raw));
+        if ($clean === '') {
+            return '';
+        }
+        $lower = mb_strtolower($clean, 'UTF-8');
+        return self::PROVINCE_ALIASES[$lower] ?? $clean;
+    }
+
+    public static function normalizeDistrict(string $raw): string
+    {
+        $clean = trim((string) preg_replace('/\s+/u', ' ', $raw));
+        if ($clean === '') {
+            return '';
+        }
+        if (preg_match('/^q\.?\s*0*(\d+)$/iu', $clean, $m)) {
+            return 'Quận ' . $m[1];
+        }
+        if (preg_match('/^(?:q\.\s*|quận\s+)(.+)$/iu', $clean, $m)) {
+            return 'Quận ' . trim($m[1]);
+        }
+        if (preg_match('/^(?:h\.\s*|huyện\s+)(.+)$/iu', $clean, $m)) {
+            return 'Huyện ' . trim($m[1]);
+        }
+        if (preg_match('/^(?:tx\.?\s*|thị\s+xã\s+)(.+)$/iu', $clean, $m)) {
+            return 'TX. ' . trim($m[1]);
+        }
+        if (preg_match('/^(?:tp\.?\s*|thành\s+phố\s+)(.+)$/iu', $clean, $m)) {
+            return 'TP. ' . trim($m[1]);
+        }
+        return $clean;
+    }
+
+    private static function looksLikeLocationSegment(string $segment): bool
+    {
+        if ($segment === '' || mb_strlen($segment) < 2 || mb_strlen($segment) > 100) {
+            return false;
+        }
+        if (!preg_match('/\p{L}/u', $segment)) {
+            return false;
+        }
+        if (preg_match('/^(?:\d|số\s|ngõ\s|hẻm\s|đường\s|phường\s|p\.\s*|xã\s|x\.\s*|thôn\s|ấp\s|tầng\s|phòng\s|lầu\s|tại\s+quầy\b|giao\s+)/iu', $segment)) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Deterministic parser for legacy shipping_address strings.
+     * Returns ['', ''] on non-standard or malformed strings rather than guessing aliases.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public static function parseLegacyLocation(?string $address): array
+    {
+        $raw = trim((string) ($address ?? ''));
+        if ($raw === '') {
+            return ['', ''];
+        }
+        $parts = array_values(array_filter(
+            array_map(static fn (string $p): string => trim((string) preg_replace('/\s+/u', ' ', $p)), explode(',', $raw)),
+            static fn (string $p): bool => $p !== ''
+        ));
+        if (count($parts) < 3) {
+            return ['', ''];
+        }
+        $rawProvince = $parts[count($parts) - 1];
+        $rawDistrict = $parts[count($parts) - 2];
+        if (!self::looksLikeLocationSegment($rawProvince) || !self::looksLikeLocationSegment($rawDistrict)) {
+            return ['', ''];
+        }
+        $province = self::normalizeProvince($rawProvince);
+        $district = self::normalizeDistrict($rawDistrict);
+        if ($province === '' || $district === '' || mb_strlen($province) > 100 || mb_strlen($district) > 100) {
+            return ['', ''];
+        }
+        return [$province, $district];
+    }
+
     public static function location(array $order): array
     {
-        if ($order['order_channel'] !== 'online') return ['', ''];
-        $parts = array_map('trim', explode(',', (string) ($order['shipping_address'] ?? '')));
-        $province = array_pop($parts) ?? '';
-        $district = array_pop($parts) ?? '';
-        return [
-            match ($province) { 'TP.HCM' => 'TP. Hồ Chí Minh', 'Hà Nội' => 'TP. Hà Nội', default => $province },
-            preg_replace('/^Q\.\s*/iu', 'Quận ', $district),
-        ];
+        if (($order['order_channel'] ?? '') !== 'online') {
+            return ['', ''];
+        }
+        $storedProvince = trim((string) ($order['shipping_province'] ?? ''));
+        $storedDistrict = trim((string) ($order['shipping_district'] ?? ''));
+        if ($storedProvince !== '' || $storedDistrict !== '') {
+            return [
+                $storedProvince !== '' ? self::normalizeProvince($storedProvince) : '',
+                $storedDistrict !== '' ? self::normalizeDistrict($storedDistrict) : '',
+            ];
+        }
+        return self::parseLegacyLocation($order['shipping_address'] ?? '');
     }
 
     public static function search(array $f): array
     {
+        $filterProvince = ($f['province'] ?? '') !== '' ? self::normalizeProvince((string) $f['province']) : '';
+        $filterDistrict = ($f['district'] ?? '') !== '' ? self::normalizeDistrict((string) $f['district']) : '';
         $rows = $locations = [];
         foreach (OrderModel::all() as $o) {
             [$province, $district] = self::location($o);
-            if ($province !== '') $locations[$province][$district] = $district;
+            if ($province !== '') {
+                $locations[$province] ??= [];
+                if ($district !== '') {
+                    $locations[$province][$district] = $district;
+                }
+            }
             $day = substr((string) $o['created_at'], 0, 10);
             if (($f['q'] !== '' && mb_stripos(implode(' ', [$o['order_code'], $o['customer_name'], $o['customer_phone']]), $f['q']) === false)
                 || ($f['status'] && $o['order_status'] !== $f['status']) || ($f['channel'] && $o['order_channel'] !== $f['channel'])
                 || ($f['from'] && $day < $f['from']) || ($f['to'] && $day > $f['to'])
-                || ($f['province'] && $province !== $f['province']) || ($f['district'] && $district !== $f['district'])) continue;
+                || ($filterProvince !== '' && $province !== $filterProvince)
+                || ($filterDistrict !== '' && $district !== $filterDistrict)) {
+                continue;
+            }
             $rows[] = $o + ['province' => $province, 'district' => $district];
         }
+        ksort($locations, SORT_NATURAL | SORT_FLAG_CASE);
+        foreach ($locations as &$districts) {
+            ksort($districts, SORT_NATURAL | SORT_FLAG_CASE);
+        }
+        unset($districts);
         return compact('rows', 'locations');
     }
 }

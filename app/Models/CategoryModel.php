@@ -7,6 +7,18 @@ use App\Core\Database;
 
 final class CategoryModel
 {
+    private const MIXED_CATEGORY_TYPES = [
+        'phu-kien' => ['gear', 'accessory'],
+        'o-cung-di-dong' => ['accessory'],
+    ];
+
+    private const ROOT_CATEGORY_TYPES = [
+        'pc-rap-san' => ['prebuilt_pc'],
+        'linh-kien-pc' => ['component'],
+        'man-hinh' => ['gear'],
+        'gaming-gear' => ['gear'],
+    ];
+
     public static function all(): array
     {
         return Database::fetchAll(
@@ -180,5 +192,64 @@ final class CategoryModel
             }
         }
         return $map;
+    }
+
+    /**
+     * Authoritative category -> allowed product_type[] mapping derived from category tree and slug rules.
+     *
+     * @return array<int, string[]>
+     */
+    public static function allowedProductTypesMap(?array $categories = null): array
+    {
+        $rows = $categories ?? self::allIncludingInactive();
+        $byId = array_column($rows, null, 'id');
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int) $row['id']] = self::deriveAllowedTypes($row, $byId);
+        }
+        return $map;
+    }
+
+    /**
+     * @return string[]
+     */
+    public static function allowedProductTypesFor(int $categoryId, ?array $categories = null): array
+    {
+        $rows = $categories ?? self::allIncludingInactive();
+        $byId = array_column($rows, null, 'id');
+        if (!isset($byId[$categoryId])) {
+            return [];
+        }
+        return self::deriveAllowedTypes($byId[$categoryId], $byId);
+    }
+
+    /**
+     * @return string[]
+     */
+    private static function deriveAllowedTypes(array $category, array $byId): array
+    {
+        $cursor = $category;
+        $seen = [];
+        while ($cursor !== null) {
+            $curId = (int) $cursor['id'];
+            if (isset($seen[$curId])) {
+                break;
+            }
+            $seen[$curId] = true;
+            $slug = (string) ($cursor['slug'] ?? '');
+            if (isset(self::MIXED_CATEGORY_TYPES[$slug])) {
+                return self::MIXED_CATEGORY_TYPES[$slug];
+            }
+            if (isset(self::ROOT_CATEGORY_TYPES[$slug])) {
+                return self::ROOT_CATEGORY_TYPES[$slug];
+            }
+            $parentId = $cursor['parent_id'] === null ? null : (int) $cursor['parent_id'];
+            $cursor = $parentId !== null ? ($byId[$parentId] ?? null) : null;
+        }
+        if (!empty($category['component_slot'])) {
+            $slot = (string) $category['component_slot'];
+            return in_array($slot, ['monitor', 'keyboard', 'mouse', 'headset'], true) ? ['gear'] : ['component'];
+        }
+        return ['component', 'prebuilt_pc', 'gear', 'accessory'];
     }
 }

@@ -9,50 +9,88 @@ use DomainException;
 
 final class ProductService
 {
-    private const BLOCK_REASONS = [
+    private const ACTIVE_BLOCK_REASONS = [
+        'active_flash_sale' => 'Đang gắn với đợt Flash Sale đang hoạt động.',
+        'active_bom' => 'Đang dùng trong cấu hình PC ráp sẵn đang bán (hãy thay linh kiện trong cấu hình trước).',
+    ];
+
+    private const HISTORY_REASONS = [
         'receipt' => 'Đã lập phiếu nhập/xuất kho.',
         'serial' => 'Đã có mã serial trong kho.',
-        'flash_sale' => 'Đang gắn với đợt Flash Sale.',
-        'bom' => 'Đang dùng trong cấu hình PC ráp sẵn (hãy thay linh kiện trong cấu hình trước).',
+        'ended_flash_sale' => 'Từng gắn với đợt Flash Sale đã kết thúc.',
+        'inactive_bom' => 'Từng nằm trong cấu hình PC đã ẩn hoặc đã xóa.',
     ];
 
     /**
      * Authoritative removal decision shared by admin listing and POST remove().
      *
      * @param array<int|string> $variantIds All SKU IDs (active and inactive) belonging to the product
-     * @param array<int, array<string, true>> $deps Output of ProductModel::removalDependenciesForVariants()
-     * @return array{action: 'hide'|'hidden'|'delete'|'blocked', reasons: string[], status_note: string}
+     * @param array<int, array<string, mixed>> $deps Output of ProductModel::removalDependenciesForVariants()
+     * @return array{action: 'hide'|'hidden'|'soft_delete'|'delete'|'blocked', reasons: string[], history_reasons: string[], links: array<int, array{label: string, href: string}>, status_note: string}
      */
     public static function removalDecision(array $product, array $variantIds, array $deps): array
     {
-        $found = [];
+        $flags = [];
+        $activeBomParents = [];
         foreach ($variantIds as $vid) {
-            $found += $deps[(int) $vid] ?? [];
+            $dep = $deps[(int) $vid] ?? [];
+            foreach ($dep as $key => $val) {
+                if ($key === 'active_bom_parents' && is_array($val)) {
+                    $activeBomParents += $val;
+                } elseif ($val) {
+                    $flags[$key] = true;
+                }
+            }
         }
 
-        if (isset($found['order'])) {
+        if (!empty($flags['order'])) {
             return !empty($product['is_active'])
-                ? ['action' => 'hide', 'reasons' => [], 'status_note' => 'Đã có trong đơn hàng']
-                : ['action' => 'hidden', 'reasons' => [], 'status_note' => 'Đã ẩn (có đơn hàng)'];
+                ? ['action' => 'hide', 'reasons' => [], 'history_reasons' => [], 'links' => [], 'status_note' => 'Đã có trong đơn']
+                : ['action' => 'hidden', 'reasons' => [], 'history_reasons' => [], 'links' => [], 'status_note' => 'Đã ẩn (đã có trong đơn)'];
         }
 
         $reasons = [];
-        foreach (self::BLOCK_REASONS as $key => $text) {
-            if (isset($found[$key])) {
-                $reasons[] = $text;
+        $links = [];
+        if (!empty($flags['active_flash_sale'])) {
+            $reasons[] = self::ACTIVE_BLOCK_REASONS['active_flash_sale'];
+            $links[] = ['label' => 'Quản lý Flash Sale ›', 'href' => 'admin/promotions.php'];
+        }
+        if (!empty($flags['active_bom'])) {
+            $reasons[] = self::ACTIVE_BLOCK_REASONS['active_bom'];
+            foreach (array_slice(array_values($activeBomParents), 0, 5) as $parent) {
+                $links[] = [
+                    'label' => 'Cập nhật ' . $parent['name'] . ' ›',
+                    'href' => 'admin/product-form.php?slug=' . rawurlencode($parent['slug']),
+                ];
             }
         }
         if ($reasons) {
-            return ['action' => 'blocked', 'reasons' => $reasons, 'status_note' => ''];
+            return ['action' => 'blocked', 'reasons' => $reasons, 'history_reasons' => [], 'links' => $links, 'status_note' => ''];
         }
 
-        return ['action' => 'delete', 'reasons' => [], 'status_note' => ''];
+        $history = [];
+        foreach (self::HISTORY_REASONS as $key => $text) {
+            if (!empty($flags[$key])) {
+                $history[] = $text;
+            }
+        }
+        if ($history) {
+            return [
+                'action' => 'soft_delete',
+                'reasons' => [],
+                'history_reasons' => $history,
+                'links' => [],
+                'status_note' => 'Có lịch sử kho / khuyến mãi',
+            ];
+        }
+
+        return ['action' => 'delete', 'reasons' => [], 'history_reasons' => [], 'links' => [], 'status_note' => ''];
     }
 
-    public static function remove(int $id, string $intent, int $revision): string
+    public static function remove(int $id, string $intent, int $revision, int $actor = 0): string
     {
         $oldPhotos = [];
-        $message = Database::transaction(static function () use ($id, $intent, $revision, &$oldPhotos): string {
+        $message = Database::transaction(static function () use ($id, $intent, $revision, $actor, &$oldPhotos): string {
             $product = ProductModel::lockProduct($id);
             if (!$product || $product['revision'] !== $revision) {
                 throw new DomainException('Sản phẩm đã thay đổi. Hãy tải lại trang trước khi tiếp tục.');
@@ -63,18 +101,28 @@ final class ProductService
 
             if ($decision['action'] === 'hide') {
                 if ($intent !== 'hide') {
-                    throw new DomainException('Sản phẩm đã có trong đơn hàng nên không thể xóa; chỉ có thể ẩn để giữ lịch sử.');
+                    throw new DomainException('Sản phẩm đã có trong đơn nên không thể xóa; chỉ có thể ẩn để giữ lịch sử.');
                 }
                 ProductModel::hide($id);
+                error_log(sprintf('[nhfnpC][product-remove] actor=%d id=%d slug=%s action=hide', $actor, $id, $product['slug']));
                 return 'Đã ẩn sản phẩm và giữ lại lịch sử đơn hàng.';
             }
 
             if ($decision['action'] === 'hidden') {
-                throw new DomainException('Sản phẩm đã ở trạng thái ẩn để giữ lịch sử đơn hàng.');
+                throw new DomainException('Sản phẩm đã ở trạng thái ẩn để giữ lịch sử đơn.');
             }
 
             if ($decision['action'] === 'blocked') {
                 throw new DomainException('Không thể xóa sản phẩm: ' . implode(' ', $decision['reasons']));
+            }
+
+            if ($decision['action'] === 'soft_delete') {
+                if ($intent !== 'soft_delete') {
+                    throw new DomainException('Sản phẩm đã có lịch sử kho, serial hoặc khuyến mãi cũ; vui lòng xác nhận xóa mềm để bảo toàn lịch sử.');
+                }
+                ProductModel::deleteSoft($id, $variantIds);
+                error_log(sprintf('[nhfnpC][product-remove] actor=%d id=%d slug=%s action=soft_delete', $actor, $id, $product['slug']));
+                return 'Đã xóa mềm sản phẩm và bảo toàn SKU, tồn kho, serial cùng lịch sử liên quan.';
             }
 
             if ($intent !== 'delete') {
@@ -82,13 +130,21 @@ final class ProductService
             }
 
             $oldPhotos = array_column(
-                Database::fetchAll('SELECT image_url FROM product_images WHERE product_id = ?', [$id]),
+                Database::fetchAll(
+                    'SELECT image_url FROM product_images WHERE product_id = ?
+                     UNION
+                     SELECT image_url FROM product_variants WHERE product_id = ? AND image_url IS NOT NULL',
+                    [$id, $id]
+                ),
                 'image_url'
             );
             ProductModel::deleteHard($id);
-            return 'Đã xóa sản phẩm.';
+            error_log(sprintf('[nhfnpC][product-remove] actor=%d id=%d slug=%s action=hard_delete', $actor, $id, $product['slug']));
+            return 'Đã xóa vĩnh viễn sản phẩm.';
         });
-        ProductPhotos::discardUnused($oldPhotos);
+        if ($oldPhotos) {
+            ProductPhotos::discardUnused($oldPhotos);
+        }
         return $message;
     }
 
@@ -114,11 +170,14 @@ final class ProductService
                 $oldVariants = $id !== null
                     ? array_column(Database::fetchAll('SELECT * FROM product_variants WHERE product_id = ? ORDER BY id ASC FOR UPDATE', [$id]), null, 'id')
                     : [];
+                $oldBomByVariant = ($id !== null && $oldVariants)
+                    ? ProductModel::lockPrebuiltBomByVariantIds(array_keys($oldVariants))
+                    : [];
                 $oldAttrRows = $id !== null
                     ? Database::fetchAll('SELECT id, product_id, variant_id, attribute_id, value_text, value_number FROM product_attributes WHERE product_id = ? ORDER BY id ASC', [$id])
                     : [];
                 $variantsInput = self::validateVariants($editor, $id, $oldVariants);
-                $keptIds = array_filter(array_column($variantsInput, 'existing_id'));
+                $keptIds = array_values(array_filter(array_column($variantsInput, 'existing_id')));
                 $removed = array_values(array_diff(array_keys($oldVariants), $keptIds));
 
                 // Validate EAV before mutating tables; preserves undeclared/legacy & compatibility data
@@ -126,7 +185,7 @@ final class ProductService
 
                 if ($removed) {
                     if (array_intersect($removed, array_keys(ProductModel::soldVariantIds()))) {
-                        throw new DomainException('Cần giữ SKU đã có trong hóa đơn.');
+                        throw new DomainException('Cần giữ SKU đã có trong đơn hàng.');
                     }
                     if (ProductModel::hasRetailReferences($removed)) {
                         throw new DomainException('Cần giữ SKU đã lập phiếu nhập, có serial hoặc đã gắn với Flash Sale.');
@@ -136,6 +195,19 @@ final class ProductService
                 if ($checkCompIds && ProductModel::hasPrebuiltReferences($checkCompIds)) {
                     throw new DomainException('Linh kiện đang dùng trong cấu hình PC. Hãy thay linh kiện trong cấu hình trước.');
                 }
+
+                if ($old !== null && $old['product_type'] !== 'prebuilt_pc' && $basic['product_type'] === 'prebuilt_pc' && $keptIds) {
+                    foreach ($keptIds as $keptId) {
+                        if ((int) ($oldVariants[$keptId]['stock_quantity'] ?? 0) > 0) {
+                            throw new DomainException('Không thể chuyển SKU đang có tồn kho trực tiếp sang PC ráp sẵn.');
+                        }
+                    }
+                    if (ProductModel::hasRetailReferences($keptIds)) {
+                        throw new DomainException('Không thể chuyển SKU đã có phiếu kho, serial hoặc Flash Sale sang PC ráp sẵn.');
+                    }
+                }
+
+                $bomPlan = self::planBom($editor['variants'], $variantsInput, $basic, $old, $oldVariants, $oldBomByVariant);
 
                 $oldImageRows = $id !== null
                     ? array_column(Database::fetchAll('SELECT * FROM product_images WHERE product_id = ?', [$id]), null, 'id')
@@ -175,9 +247,12 @@ final class ProductService
 
                 // Clear dependent rows for removed variants first (respects composite FKs without purging retained EAV)
                 Database::execute('DELETE FROM product_images WHERE product_id = ?', [$id]);
-                if ($oldVariants) {
+                if ($basic['product_type'] !== 'prebuilt_pc' && $oldVariants) {
                     $inOld = implode(',', array_fill(0, count($oldVariants), '?'));
                     Database::execute("DELETE FROM pc_prebuilt_items WHERE prebuilt_variant_id IN ({$inOld})", array_keys($oldVariants));
+                } elseif ($removed) {
+                    $inRemBom = implode(',', array_fill(0, count($removed), '?'));
+                    Database::execute("DELETE FROM pc_prebuilt_items WHERE prebuilt_variant_id IN ({$inRemBom})", $removed);
                 }
                 if ($removed) {
                     $inRem = implode(',', array_fill(0, count($removed), '?'));
@@ -199,8 +274,9 @@ final class ProductService
                 foreach ($variantsInput as $key => $v) {
                     $imgUrl = ($v['is_default'] || !in_array($v['image_url'], $availableUrls, true)) ? $coverUrl : $v['image_url'];
                     if ($v['existing_id']) {
+                        $stockSql = $basic['product_type'] === 'prebuilt_pc' ? ', stock_quantity = 0' : '';
                         Database::execute(
-                            'UPDATE product_variants SET sku = ?, variant_name = ?, price = ?, sale_price = ?, image_url = ?, is_default = ?, updated_at = NOW() WHERE id = ?',
+                            "UPDATE product_variants SET sku = ?, variant_name = ?, price = ?, sale_price = ?{$stockSql}, image_url = ?, is_default = ?, updated_at = NOW() WHERE id = ?",
                             [$v['sku'], $v['variant_name'], $v['price'], $v['sale_price'], $imgUrl, $v['is_default'], $v['existing_id']]
                         );
                         $vid = $v['existing_id'];
@@ -226,11 +302,20 @@ final class ProductService
 
                 self::syncAttributes($id, $preparedAttrsByScope, $savedVariants);
 
-                foreach (self::prepareBom($editor['variants'], $savedVariants, $basic) as $bom) {
-                    Database::execute(
-                        'INSERT INTO pc_prebuilt_items (prebuilt_variant_id, component_variant_id, slot_type, quantity, sort_order) VALUES (?, ?, ?, ?, ?)',
-                        [$bom['prebuilt_variant_id'], $bom['component_variant_id'], $bom['slot_type'], $bom['quantity'], $bom['sort_order']]
-                    );
+                foreach ($bomPlan as $key => $plan) {
+                    if ($plan['mode'] === 'preserve') {
+                        continue;
+                    }
+                    $pvid = (int) $savedVariants[$key]['id'];
+                    if (!empty($savedVariants[$key]['existing_id'])) {
+                        Database::execute('DELETE FROM pc_prebuilt_items WHERE prebuilt_variant_id = ?', [$pvid]);
+                    }
+                    foreach ($plan['items'] as $bom) {
+                        Database::execute(
+                            'INSERT INTO pc_prebuilt_items (prebuilt_variant_id, component_variant_id, slot_type, quantity, sort_order) VALUES (?, ?, ?, ?, ?)',
+                            [$pvid, $bom['component_variant_id'], $bom['slot_type'], $bom['quantity'], $bom['sort_order']]
+                        );
+                    }
                 }
             });
         } catch (\Throwable $error) {
@@ -254,16 +339,23 @@ final class ProductService
         $brand = filter_var($f['brand_id'] ?? null, FILTER_VALIDATE_INT);
         $months = filter_var($f['warranty_months'] ?? null, FILTER_VALIDATE_INT);
         $categories = CategoryModel::all();
+        $allCategories = CategoryModel::allIncludingInactive();
         if (!$name || mb_strlen($name) > 255 || strlen($slug) > 280 || !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug)) {
             throw new DomainException('Kiểm tra tên và đường dẫn sản phẩm.');
         }
         if (ProductModel::slugExists($slug, $id)) {
             throw new DomainException('Đường dẫn đã thuộc về sản phẩm khác.');
         }
+        $categoryAllowed = in_array($category, array_column($categories, 'id'), true)
+            || ($old !== [] && (int) ($old['category_id'] ?? 0) === $category && !empty(CategoryModel::allowedProductTypesFor($category, $allCategories)));
         if (!isset(ProductEditor::TYPES[$type]) || !in_array($brand, array_column(CategoryModel::brands(), 'id'), true)
-            || !in_array($category, array_column($categories, 'id'), true) || in_array($category, array_column($categories, 'parent_id'), true)
+            || !$categoryAllowed || in_array($category, array_column($allCategories, 'parent_id'), true)
             || $months === false || $months < 0 || $months > 65535) {
             throw new DomainException('Kiểm tra phân loại, thương hiệu và tháng bảo hành.');
+        }
+        $allowedTypes = CategoryModel::allowedProductTypesFor($category, $allCategories);
+        if (!in_array($type, $allowedTypes, true)) {
+            throw new DomainException('Loại sản phẩm không phù hợp với danh mục đã chọn.');
         }
         return [
             'name' => $name, 'slug' => $slug, 'category_id' => $category, 'brand_id' => $brand, 'product_type' => $type,
@@ -488,40 +580,134 @@ final class ProductService
         }
     }
 
-    private static function prepareBom(array $input, array $variants, array $product): array
-    {
-        if ($product['product_type'] !== 'prebuilt_pc') return [];
+    /**
+     * Plan per-variant BOM mutations before touching DB:
+     * - New product / new SKU / conversion to prebuilt_pc / changed legacy SKU -> strict non-empty active component BOM required.
+     * - Existing prebuilt SKU with prior non-empty BOM -> reject clearing; preserve intact BOM if unchanged; strictly validate if changed.
+     * - Existing prebuilt SKU with legacy missing BOM keeping legacy SKU -> allow keeping empty BOM, or strictly validate if populated.
+     *
+     * @return array<string, array{mode: 'preserve'|'replace', items: array<int, array<string, mixed>>}>
+     */
+    private static function planBom(
+        array $input,
+        array $variants,
+        array $basic,
+        ?array $old,
+        array $oldVariants,
+        array $oldBomByVariant
+    ): array {
+        if ($basic['product_type'] !== 'prebuilt_pc') {
+            return [];
+        }
+
+        $wasPrebuilt = $old !== null && ($old['product_type'] ?? '') === 'prebuilt_pc';
+        $oldProductId = (int) ($old['id'] ?? 0);
+
         $rows = Database::fetchAll(
-            'SELECT pv.id, pv.product_id, p.product_type, p.category_id, c.component_slot
+            'SELECT pv.id, pv.product_id, pv.is_active AS variant_active,
+                    p.product_type, p.category_id, p.is_active AS product_active, p.deleted_at,
+                    c.component_slot
              FROM product_variants pv
              JOIN products p ON p.id = pv.product_id
-             JOIN categories c ON c.id = p.category_id
-             WHERE p.deleted_at IS NULL'
+             LEFT JOIN categories c ON c.id = p.category_id'
         );
         $parts = array_column($rows, null, 'id');
-        $items = [];
+
+        $planned = [];
         foreach ($variants as $key => $v) {
-            $lines = $input[$key]['components'] ?? [];
-            if (!is_array($lines) || !$lines) throw new DomainException('Mỗi SKU PC ráp sẵn cần có linh kiện.');
+            $existingId = $v['existing_id'] !== null ? (int) $v['existing_id'] : null;
+            $oldVariant = $existingId !== null ? ($oldVariants[$existingId] ?? null) : null;
+            $oldLines = $existingId !== null ? ($oldBomByVariant[$existingId] ?? []) : [];
+            $hadNonEmptyBom = $oldLines !== [];
+            $rawLines = $input[$key]['components'] ?? [];
+            if (!is_array($rawLines)) {
+                throw new DomainException('Dữ liệu cấu hình BOM không hợp lệ.');
+            }
+            $skuChanged = $oldVariant !== null && $v['sku'] !== (string) $oldVariant['sku'];
+            $requiresBom = !$wasPrebuilt || $existingId === null || $skuChanged;
+
+            if (!$rawLines) {
+                if ($requiresBom) {
+                    throw new DomainException('Mỗi SKU PC ráp sẵn mới hoặc mới chuyển đổi cần có linh kiện trong BOM.');
+                }
+                if ($hadNonEmptyBom) {
+                    throw new DomainException('Không thể xóa hết linh kiện khỏi cấu hình BOM đã có của SKU ' . $v['sku'] . '.');
+                }
+                $planned[$key] = ['mode' => 'preserve', 'items' => []];
+                continue;
+            }
+
+            $parsed = [];
             $used = [];
-            foreach ($lines as $line) {
+            foreach ($rawLines as $line) {
+                if (!is_array($line)) {
+                    throw new DomainException('Kiểm tra SKU linh kiện, số lượng và các dòng trùng trong BOM.');
+                }
                 $partId = filter_var($line['component_variant_id'] ?? null, FILTER_VALIDATE_INT);
-                $part = $parts[$partId] ?? null;
                 $qty = filter_var($line['quantity'] ?? null, FILTER_VALIDATE_INT);
-                if (!$part || (int) $part['product_id'] === $product['id'] || $part['product_type'] !== 'component'
-                    || isset($used[$partId]) || !$qty || $qty < 1 || $qty > 2147483647) {
+                if (!$partId || !$qty || $qty < 1 || $qty > 2147483647 || isset($used[$partId])) {
                     throw new DomainException('Kiểm tra SKU linh kiện, số lượng và các dòng trùng trong BOM.');
                 }
                 $used[$partId] = true;
+                $parsed[] = ['component_variant_id' => $partId, 'quantity' => $qty];
+            }
+
+            if (!$requiresBom && $hadNonEmptyBom && self::sameBomLines($oldLines, $parsed)) {
+                if (!empty($basic['is_active']) && ($oldVariant === null || !empty($oldVariant['is_active']))) {
+                    foreach ($parsed as $entry) {
+                        $part = $parts[$entry['component_variant_id']] ?? null;
+                        if (!$part || $part['deleted_at'] !== null) {
+                            throw new DomainException('Không thể bật hiển thị PC ráp sẵn khi cấu hình BOM vẫn còn linh kiện đã xóa. Hãy thay linh kiện khác trước khi mở bán lại.');
+                        }
+                    }
+                }
+                $planned[$key] = ['mode' => 'preserve', 'items' => []];
+                continue;
+            }
+
+            $items = [];
+            foreach ($parsed as $idx => $entry) {
+                $partId = $entry['component_variant_id'];
+                $part = $parts[$partId] ?? null;
+                if (
+                    !$part
+                    || ($oldProductId > 0 && (int) $part['product_id'] === $oldProductId)
+                    || $part['product_type'] !== 'component'
+                    || $part['deleted_at'] !== null
+                    || empty($part['product_active'])
+                    || empty($part['variant_active'])
+                ) {
+                    throw new DomainException('Kiểm tra SKU linh kiện đang bán, số lượng và các dòng trùng trong BOM.');
+                }
                 $slot = $part['component_slot'] ?? 'other';
                 $items[] = [
-                    'prebuilt_variant_id' => $v['id'], 'component_variant_id' => $partId,
+                    'component_variant_id' => $partId,
                     'slot_type' => isset(PcBuilds::SLOTS[$slot]) ? $slot : 'other',
-                    'quantity' => $qty, 'sort_order' => count($used),
+                    'quantity' => $entry['quantity'],
+                    'sort_order' => $idx + 1,
                 ];
             }
+            $planned[$key] = ['mode' => 'replace', 'items' => $items];
         }
-        return $items;
+        return $planned;
+    }
+
+    private static function sameBomLines(array $oldLines, array $parsedLines): bool
+    {
+        if (count($oldLines) !== count($parsedLines)) {
+            return false;
+        }
+        $oldMap = [];
+        foreach ($oldLines as $line) {
+            $oldMap[(int) $line['component_variant_id']] = (int) $line['quantity'];
+        }
+        $newMap = [];
+        foreach ($parsedLines as $line) {
+            $newMap[(int) $line['component_variant_id']] = (int) $line['quantity'];
+        }
+        ksort($oldMap);
+        ksort($newMap);
+        return $oldMap === $newMap;
     }
 
     private static function prepareImages(array $editor, array $uploads, array $oldImages, int $productId): array

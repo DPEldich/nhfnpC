@@ -13,9 +13,9 @@
         <label>Từ ngày<input class="form-control" type="date" name="from" value="<?= e($filters['from']) ?>"></label>
         <label>Đến ngày<input class="form-control" type="date" name="to" value="<?= e($filters['to']) ?>"></label>
         <label>Tỉnh / Thành phố<select class="form-select" name="province" data-locations="<?= e(json_encode($locations, JSON_UNESCAPED_UNICODE)) ?>"><option value="">Tất cả tỉnh thành</option>
-            <?php foreach (array_keys($locations) as $p): ?><option <?= $filters['province'] === $p ? 'selected' : '' ?>><?= e($p) ?></option><?php endforeach; ?></select></label>
+            <?php foreach (array_keys($locations) as $p): ?><option value="<?= e($p) ?>" <?= $filters['province'] === $p ? 'selected' : '' ?>><?= e($p) ?></option><?php endforeach; ?></select></label>
         <label>Quận / Huyện<select class="form-select" name="district" <?= !$filters['province'] ? 'disabled' : '' ?>><option value="">Tất cả quận huyện</option>
-            <?php foreach ($locations[$filters['province']] ?? [] as $d): ?><option <?= $filters['district'] === $d ? 'selected' : '' ?>><?= e($d) ?></option><?php endforeach; ?></select></label>
+            <?php foreach ($locations[$filters['province']] ?? [] as $d): ?><option value="<?= e($d) ?>" <?= $filters['district'] === $d ? 'selected' : '' ?>><?= e($d) ?></option><?php endforeach; ?></select></label>
         <div class="filter-actions"><button class="subtle-button">Lọc đơn</button><a href="<?= e(url('admin/orders.php')) ?>">Xóa bộ lọc</a></div>
     </form>
 </section>
@@ -29,7 +29,7 @@
         default => 'status-info',
     };
 ?><tr><td><strong><?= e($r['order_code']) ?></strong><small><?= e(format_datetime($r['created_at'])) ?> · <?= $r['order_channel'] === 'online' ? 'Online' : 'POS' ?></small></td>
-<td><?= e($r['customer_name']) ?><small><?= e($r['customer_phone']) ?></small></td><td><?= e($r['district'] ?: 'Tại quầy') ?><small><?= e($r['province']) ?></small></td>
+<td><?= e($r['customer_name']) ?><small><?= e($r['customer_phone']) ?></small></td><td><?= e($r['order_channel'] !== 'online' ? 'Tại quầy' : ($r['district'] ?: '—')) ?><small><?= e($r['province']) ?></small></td>
 <td class="numeric"><?= e(format_vnd($r['total_amount'])) ?></td><td><span class="status-pill <?= e($ordBadge) ?>"><?= e(!empty($r['returned_at']) ? 'Đã trả hàng' : $statuses[$r['order_status']]) ?></span></td>
 <td><a class="ops-link" href="<?= e(url('admin/orders.php?' . http_build_query($query + ['selected' => $r['order_code']]) . '#order-panel')) ?>">Xử lý ›</a></td></tr><?php endforeach; ?>
 </tbody></table></div><?php if (!$rows): ?><p class="empty-state">Không có đơn hàng phù hợp.</p><?php endif; ?></section>

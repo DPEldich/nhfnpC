@@ -85,6 +85,8 @@ final class BuyerOrders
             if (mb_strlen($address) > 255) {
                 throw new DomainException('Địa chỉ giao hàng dài quá 255 ký tự.');
             }
+            $shippingProvince = OrderManagement::normalizeProvince((string) ($recipient['province'] ?? ''));
+            $shippingDistrict = OrderManagement::normalizeDistrict((string) ($recipient['district'] ?? ''));
 
             // 5. Persist order with durable provenance (checkout_token + cart_version_snapshot).
             $code = 'ORD-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(6)));
@@ -104,6 +106,8 @@ final class BuyerOrders
                 'customer_name' => $recipient['receiver_name'],
                 'customer_phone' => $recipient['receiver_phone'],
                 'shipping_address' => $address,
+                'shipping_province' => $shippingProvince !== '' ? $shippingProvince : null,
+                'shipping_district' => $shippingDistrict !== '' ? $shippingDistrict : null,
                 'pos_claim_token_hash' => null,
                 'checkout_token' => $token,
                 'cart_version_snapshot' => $cartRow['version'],

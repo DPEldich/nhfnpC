@@ -64,6 +64,12 @@ final class CsvExportService
         foreach (['q', 'status', 'channel', 'from', 'to', 'province', 'district'] as $key) {
             $filters[$key] = self::str($input[$key] ?? '');
         }
+        if ($filters['province'] !== '') {
+            $filters['province'] = OrderManagement::normalizeProvince($filters['province']);
+        }
+        if ($filters['district'] !== '') {
+            $filters['district'] = OrderManagement::normalizeDistrict($filters['district']);
+        }
         if ($filters['status'] !== '' && !isset(AccountOrders::STATUS[$filters['status']])) {
             throw new DomainException('Tình trạng đơn hàng lọc không hợp lệ.');
         }
@@ -94,7 +100,7 @@ final class CsvExportService
                 $r['order_channel'] === 'online' ? 'Online' : 'POS tại quầy',
                 $r['customer_name'],
                 $r['customer_phone'],
-                $r['district'] ?: 'Tại quầy',
+                $r['order_channel'] !== 'online' ? 'Tại quầy' : $r['district'],
                 $r['province'],
                 CsvWriter::numeric($r['subtotal']),
                 CsvWriter::numeric($r['discount_amount']),

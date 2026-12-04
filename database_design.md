@@ -52,6 +52,8 @@ erDiagram
         enum product_type
         smallint warranty_months
         tinyint has_serial
+        tinyint is_active
+        timestamp deleted_at
     }
     product_variants {
         bigint id PK
@@ -154,6 +156,9 @@ erDiagram
         decimal total_amount
         enum payment_status
         enum order_status
+        varchar shipping_province
+        varchar shipping_district
+        datetime completed_at
         char pos_claim_token_hash UK
     }
     inventory_receipts {
@@ -204,13 +209,13 @@ erDiagram
 | :--- | :--- | :--- |
 | **Miền giá trị & Tiền** | `CHECK` giá/tồn/SL `>= 0` (`> 0`), `rating 1..5`, `end_at > start_at`, `line_total`, `total_amount`, `sold_count <= quantity_limit` | Tính lại `orders.subtotal = SUM(order_items.line_total)` từ các dòng đã chốt giá; tính tiền bằng số nguyên đồng hoặc `DECIMAL` trong SQL |
 | **Phân quyền & Soft delete** | Cột sinh `active_email` / `active_phone` `UNIQUE` khi `deleted_at IS NULL`; `suppliers.user_id UNIQUE` | `ADMIN` block/xóa mềm `priority < 100`; `QLY` chỉ block `NV`/`KH` (không block `NCC`); kiểm tra lại `users.status = 'active' AND deleted_at IS NULL` trên mọi request; kiểm tra `role = 'NCC'` khi tạo đối tác |
-| **PC ráp sẵn (BOM)** | `pc_prebuilt_items` gắn `prebuilt_variant_id`, `CHECK (prebuilt_variant_id <> component_variant_id)`, `quantity > 0` | Kiểm tra **1 cấp**: SKU cha là `prebuilt_pc`, SKU con là linh kiện tồn kho `is_active = 1` (chặn lồng PC-A $\rightarrow$ PC-B $\rightarrow$ PC-A); khóa SKU cha khi đọc/sửa cấu hình |
+| **PC ráp sẵn (BOM) & Vòng đời SP** | `pc_prebuilt_items` gắn `prebuilt_variant_id`, `CHECK (prebuilt_variant_id <> component_variant_id)`, `quantity > 0`; `products.deleted_at` | Kiểm tra **1 cấp**: SKU cha `prebuilt_pc` mới/chuyển loại/đổi SKU/đổi BOM bắt buộc có linh kiện đang bán `is_active = 1` và không cho xóa trắng BOM đã có (riêng SKU cũ thiếu BOM được sửa metadata/ảnh nhưng `stock_quantity` bị ép `0`, không bán online). Gỡ sản phẩm kiểm tra lại dưới khóa theo thứ tự: đã có trong đơn (kể cả chờ/hủy) $\rightarrow$ chỉ ẩn `is_active = 0`; đang Flash Sale mở hoặc nằm trong BOM PC đang bán $\rightarrow$ chặn; có lịch sử kho/serial/Flash Sale cũ/BOM đã ẩn $\rightarrow$ xác nhận xóa mềm (`deleted_at`); sạch phụ thuộc $\rightarrow$ xóa cứng |
 | **Phiếu kho & Serial** | `ck_receipt_sources` (đúng chiều import/export & nguồn), `sale_order_once UNIQUE` (1 phiếu xuất/đơn), `reversal_of_id UNIQUE`, FK kép `(origin_item_id, variant_id)` & trên `inventory_receipt_item_serials`, `ck_serial_links` | Khóa & xác thực `reversal_of_id` đúng là phiếu `export` + `order_sale` của cùng đơn trước khi lập `customer_return`; khóa các lô nhập theo `id ASC` dưới `READ COMMITTED` để kiểm tra số dư từng lô trước khi gắn `origin_item_id` (tách dòng nếu lấy từ nhiều lô); kiểm tra đơn header khớp dòng bán và số serial bằng SL bán |
 | **Flash Sale & Ưu đãi** | FK kép `(flash_sale_item_id, variant_id)` trên `order_items`, `fk_promotions_role` `ON DELETE RESTRICT`, `ck_promotions_valid` | Đặt `READ COMMITTED` trước `beginTransaction()`, khóa `flash_sale_items ... FOR UPDATE` rồi mới đọc `SELECT SUM(...)` theo `customer_id`; chặn 2 đợt flash trùng giờ trên cùng SKU; chỉ 1 ưu đãi NV `is_auto_apply = 1` hiệu lực cùng lúc; ưu đãi NV xét theo **người mua (`customer_id`)**, không xét thu ngân POS |
 | **Thu Chi** | `event_key UNIQUE`, `UNIQUE(category, order_id)`, `UNIQUE(category, inventory_receipt_id)`, `ck_fin_direction`, `ck_fin_src`, FK `ON DELETE RESTRICT` | Ghi sổ và đổi `payment_status` trong **cùng transaction** sau khi xác nhận tiền thực thu/thực hoàn; bỏ qua ghi dòng thu cho đơn 0đ; phiếu nhập đã chốt không sửa số cũ mà lập chứng từ điều chỉnh |
 | **Bảo hành 3 bên** | `sale_receipt_item_id NOT NULL`, FK kép theo `variant_id` cho cả `sale_receipt_item_id`, `serial_id`, `replacement_serial_id`; `open_serial_id UNIQUE`; `replacement_serial_id UNIQUE`; `ck_warranty_replace` | Đặt `READ COMMITTED`, xác thực chủ đơn (hoặc `pos_claim_token_hash`), đơn `completed` + `paid`, còn hạn; hàng có serial bắt buộc `status = 'sold'` và đang gắn đúng dòng bán; hàng không serial khóa `inventory_receipt_items` rồi đếm số phiếu mở hiện hành; sửa xong cùng chiếc chuyển `warranty_processing -> sold`; đổi mới sao chép **cả `warranty_start_date` và `warranty_end_date`**; kiểm tra trạng thái cũ + quyền NCC và ghi `warranty_logs` |
 | **Build PC & EAV** | FK kép `(variant_id, product_id)`, `UNIQUE(product_id, attribute_id, variant_scope, value_text)`, `single_slot UNIQUE(build_id, single_slot)`, `ck_build_single_qty` | Khóa `product` khi cập nhật EAV để thuộc tính đơn (`is_multi_value = 0`) chỉ có 1 giá trị/phạm vi và thuộc tính số dùng `value_number` làm nguồn chuẩn; kiểm tra SKU đúng loại khe trong `categories.component_slot` |
-| **Giỏ hàng, Địa chỉ & Checkout Online** | `carts.version`, `carts.coupon_code`, `UNIQUE(customer_id, checkout_token)` và `UNIQUE(customer_id, cart_version_snapshot)` trên `orders`; `revision` tăng đơn điệu trên `users`, `products`, `pc_builds` | Khóa chủ sở hữu `users` (`FOR UPDATE`) **trước tiên** cho mọi thao tác địa chỉ (`add`/`edit`/`default`/`delete`), giỏ hàng (kể cả giỏ đầu tiên chưa có dòng `carts`) và đặt đơn Online; thứ tự khóa cố định: `users` $\rightarrow$ `carts` $\rightarrow$ `user_addresses` $\rightarrow$ `orders`; kiểm tra quote/tồn/quota trên trạng thái đã khóa, tạo đơn + lưu địa chỉ (nếu chọn) + xóa giỏ & tăng `carts.version` trong **cùng 1 transaction** |
+| **Giỏ hàng, Địa chỉ & Checkout Online** | `carts.version`, `carts.coupon_code`, `UNIQUE(customer_id, checkout_token)` và `UNIQUE(customer_id, cart_version_snapshot)` trên `orders`; `orders.shipping_province`, `orders.shipping_district` & `idx_orders_location`; `revision` tăng đơn điệu trên `users`, `products`, `pc_builds` | Khóa chủ sở hữu `users` (`FOR UPDATE`) **trước tiên** cho mọi thao tác địa chỉ (`add`/`edit`/`default`/`delete`), giỏ hàng (kể cả giỏ đầu tiên chưa có dòng `carts`) và đặt đơn Online; thứ tự khóa cố định: `users` $\rightarrow$ `carts` $\rightarrow$ `user_addresses` $\rightarrow$ `orders`; kiểm tra quote/tồn/quota trên trạng thái đã khóa, chuẩn hóa đồng nhất snapshot `shipping_province` / `shipping_district` cho đơn Online (giữ `NULL` cho POS và nguyên chuỗi in `shipping_address`), lưu địa chỉ (nếu chọn) + xóa giỏ & tăng `carts.version` trong **cùng 1 transaction** |
 | **Đánh giá & Chat** | `UNIQUE(order_item_id)` trên `product_reviews`; `ck_chat_owner`, `open_customer_id UNIQUE` trên `chat_conversations` | Ghi review bằng `INSERT ... SELECT` xác thực chủ đơn + `completed` + `paid` + đúng `product_id`; xác thực quyền trên hội thoại chat và khóa `chat_conversations` trước khi ghi tin nhắn |
 
 ---

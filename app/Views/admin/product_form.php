@@ -25,6 +25,7 @@
         </section>
         <section class="report-panel editor-panel" id="bom-panel" hidden><h2>Cấu hình PC ráp sẵn (BOM)</h2>
             <label>SKU bộ PC<select class="form-select" id="bom-scope"></select></label>
+            <p id="bom-hint" class="muted mt-2 mb-0" hidden></p>
             <div class="table-responsive"><table class="admin-table"><thead><tr><th>SKU linh kiện</th><th>SL</th><th></th></tr></thead><tbody id="bom-rows"></tbody></table></div>
             <button type="button" class="subtle-button" id="add-part"><?php View::partial('icon', ['name' => 'plus-lg']); ?> Thêm linh kiện</button>
         </section>
@@ -36,9 +37,11 @@
             <label>Thương hiệu<select class="form-select" name="brand_id" required><option value="">Chọn thương hiệu</option>
                 <?php foreach ($brands as $b): ?><option value="<?= e($b['id']) ?>" <?= ($product['brand_id'] ?? 0) === $b['id'] ? 'selected' : '' ?>><?= e($b['name']) ?></option><?php endforeach; ?>
             </select></label>
-            <label>Loại sản phẩm<select class="form-select" name="product_type"><?php foreach ($types as $key => $label): ?>
+            <?php $allowedForForm = $product ? ($allowedTypes[(int) ($product['category_id'] ?? 0)] ?? array_keys($types)) : array_keys($types); ?>
+            <label>Loại sản phẩm<select class="form-select" name="product_type"><?php foreach ($types as $key => $label):
+                if (!in_array($key, $allowedForForm, true) && ($product['product_type'] ?? '') !== $key) continue; ?>
                 <option value="<?= e($key) ?>" <?= ($product['product_type'] ?? 'component') === $key ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
-            </select></label>
+            </select><small class="muted" id="product-type-hint"></small></label>
             <label>Bảo hành (tháng)<input class="form-control" name="warranty_months" type="number" min="0" max="65535" required value="<?= e($product['warranty_months'] ?? 12) ?>"></label>
             <div class="product-switches"><?php foreach (['has_serial' => 'Quản lý serial', 'is_featured' => 'Sản phẩm nổi bật', 'is_active' => 'Hiển thị tại cửa hàng'] as $key => $label): ?>
                 <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="<?= e($key) ?>" <?= ($product[$key] ?? ($key !== 'is_featured')) ? 'checked' : '' ?>><?= e($label) ?></label>

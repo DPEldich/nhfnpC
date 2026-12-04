@@ -17,6 +17,12 @@ final class OrderAdminController
             $value = Request::get($key);
             $filters[$key] = is_string($value) ? trim($value) : '';
         }
+        if ($filters['province'] !== '') {
+            $filters['province'] = OrderManagement::normalizeProvince($filters['province']);
+        }
+        if ($filters['district'] !== '') {
+            $filters['district'] = OrderManagement::normalizeDistrict($filters['district']);
+        }
         $selected = Request::get('selected');
         $selected = is_string($selected) ? $selected : '';
         $query = array_filter($filters, static fn ($v) => $v !== '');
