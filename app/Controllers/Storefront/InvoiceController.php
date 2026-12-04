@@ -10,6 +10,7 @@ use App\Models\OrderModel;
 use App\Services\AdminAccess;
 use App\Services\BuyerAuth;
 use App\Services\BuyerOrders;
+use App\Services\PcUpgradeService;
 use App\Services\ShoppingCart;
 
 final class InvoiceController
@@ -29,6 +30,7 @@ final class InvoiceController
         if (!$order) http_response_code(404);
         View::render('storefront/invoice', [
             'pageTitle' => 'Hóa đơn — nhfnpC', 'order' => $order, 'adminView' => $adminView, 'fromOrders' => $adminView && Request::get('from') === 'orders',
+            'upgradeMachines' => (!$adminView && $order) ? PcUpgradeService::eligibleMachinesForOrder($order, (int) ($order['customer_id'] ?? 0)) : [],
             'bagCount' => $adminView ? 0 : ShoppingCart::count(BuyerAuth::current()),
             'payments' => BuyerOrders::PAYMENTS + ['cash' => 'Tiền mặt tại quầy', 'card' => 'Thẻ tại quầy'], 'pageScripts' => ['storefront/invoice.js'],
         ], 'checkout');

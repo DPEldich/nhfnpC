@@ -1,6 +1,9 @@
 <?php
 $code = $order['order_code'];
 $parts = $eligible[$code];
+$upgradeMachines = isset($upgradeEligible[$code]) && is_array($upgradeEligible[$code])
+    ? $upgradeEligible[$code]
+    : ($order['customer_id'] !== null ? \App\Services\PcUpgradeService::eligibleMachinesForOrder($order, (int) $order['customer_id']) : []);
 $orderPill = !empty($order['returned_at']) ? 'status-warning' : match ($order['order_status']) {
     'completed' => 'status-success',
     'pending' => 'status-warning',
@@ -21,6 +24,19 @@ $orderPill = !empty($order['returned_at']) ? 'status-warning' : match ($order['o
         <p class="order-total">Tổng cộng <strong><?= e(format_vnd($order['total_amount'])) ?></strong></p>
         <div class="order-actions"><a class="soft-button" href="<?= e(url('reorder.php?code=' . rawurlencode($code))) ?>">Mua lại</a>
             <a class="soft-button" href="<?= e(url('invoice.php?code=' . rawurlencode($code))) ?>">Xem hóa đơn</a>
+            <?php if (count($upgradeMachines) === 1): ?>
+                <a class="soft-button" href="<?= e(url('pc-upgrade.php?' . http_build_query(['code' => $code, 'item' => $upgradeMachines[0]['order_item_id']]))) ?>">Nâng cấp PC</a>
+            <?php elseif (count($upgradeMachines) > 1): ?>
+                <form class="d-flex flex-wrap align-items-center gap-2 mw-100" method="get" action="<?= e(url('pc-upgrade.php')) ?>">
+                    <input type="hidden" name="code" value="<?= e($code) ?>">
+                    <select class="form-select w-auto mw-100" name="item" aria-label="<?= e('Chọn máy PC cần nâng cấp từ đơn ' . $code) ?>">
+                        <?php foreach ($upgradeMachines as $idx => $m): ?>
+                            <option value="<?= e((string) $m['order_item_id']) ?>"><?= e('Máy #' . ($idx + 1) . ' · ' . $m['label']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button type="submit" class="soft-button">Nâng cấp PC</button>
+                </form>
+            <?php endif; ?>
             <?php if (in_array($order['order_status'], ['pending', 'confirmed'], true)): ?>
             <form method="post" data-cancel-order action="<?= e(url('account.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="cancel">
                 <input type="hidden" name="code" value="<?= e($code) ?>"><button class="soft-button danger-soft-button">Hủy đơn</button></form><?php endif; ?>

@@ -26,6 +26,22 @@
             <div><dt>Phí giao hàng</dt><dd><?= e(format_vnd($order['shipping_fee'])) ?></dd></div>
             <div class="grand-total"><dt>Tổng cộng</dt><dd><?= e(format_vnd($order['total_amount'])) ?></dd></div></dl>
     </article>
+    <?php $upgradeList = (!$adminView && !empty($upgradeMachines) && is_array($upgradeMachines)) ? $upgradeMachines : []; ?>
+    <?php if (count($upgradeList) > 1): ?>
+        <section class="no-print mb-3 p-3 rounded-4 border bg-body-tertiary">
+            <h2 class="h6 mb-2">Nâng cấp PC từ hóa đơn này</h2>
+            <div class="d-flex flex-wrap gap-2">
+                <?php foreach ($upgradeList as $idx => $m): ?>
+                    <a class="secondary-action" href="<?= e(url('pc-upgrade.php?' . http_build_query(['code' => $order['order_code'], 'item' => $m['order_item_id']]))) ?>">
+                        <?= e('Nâng cấp #' . ($idx + 1) . ' · ' . $m['label']) ?>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+        </section>
+    <?php endif; ?>
     <div class="invoice-actions"><button class="btn-apple" id="print-invoice">In hóa đơn</button>
+        <?php if (count($upgradeList) === 1): ?>
+            <a class="secondary-action no-print" href="<?= e(url('pc-upgrade.php?' . http_build_query(['code' => $order['order_code'], 'item' => $upgradeList[0]['order_item_id']]))) ?>">Nâng cấp PC từ đơn này</a>
+        <?php endif; ?>
         <a class="secondary-action" href="<?= e(url($adminView ? ($fromOrders ? 'admin/orders.php' : 'admin/index.php') : 'account.php')) ?>"><?= $adminView ? ($fromOrders ? 'Quay lại đơn hàng' : 'Quay lại bảng điều khiển') : 'Xem lịch sử đơn hàng' ?></a></div>
 <?php endif; ?></section>
